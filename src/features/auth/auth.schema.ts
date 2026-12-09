@@ -1,12 +1,18 @@
 import { z } from 'zod';
 
-// Register USER : organisationId obligatoire
+// Inscription libre : crée l'organisation et son OWNER.
+// Pour rejoindre une organisation existante, c'est l'OWNER qui invite (POST /users/invite).
 export const registerUserSchema = z.object({
     email: z.email('Email invalide'),
     password: z.string().min(8, 'Le mot de passe doit faire au moins 8 caractères'),
     firstName: z.string().min(1, 'Le prénom est requis'),
     lastName: z.string().min(1, 'Le nom est requis'),
-    organizationId: z.uuid('ID d\'organisation invalide'),
+    organization: z.object({
+        name: z.string().min(1, 'Le nom de l\'organisation est requis').max(255),
+        email: z.email('Email d\'organisation invalide').optional(),
+        phone: z.string().max(50).optional(),
+        address: z.string().max(500).optional(),
+    }),
 });
 
 export type RegisterUserRequest = z.infer<typeof registerUserSchema>;
@@ -16,7 +22,7 @@ export const registerResponseSchema = z.object({
     email: z.email(),
     firstName: z.string(),
     lastName: z.string(),
-    role: z.enum(['ADMIN', 'USER']),
+    role: z.enum(['ADMIN', 'OWNER', 'COLLABORATOR']),
     organizationId: z.uuid().nullable(),
 });
 
@@ -43,7 +49,7 @@ export const authResponseSchema = z.object({
         email: z.email(),
         firstName: z.string(),
         lastName: z.string(),
-        role: z.enum(['ADMIN', 'USER']),
+        role: z.enum(['ADMIN', 'OWNER', 'COLLABORATOR']),
         organizationId: z.uuid().nullable(),
     }),
 });

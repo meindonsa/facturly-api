@@ -20,7 +20,9 @@ function getActionFromRequest(c: Context): { action: string; entityType?: string
 
     // Users
     if (path.includes('/users')) {
+        if (method === 'POST' && path.includes('/invite')) return { action: 'INVITE_USER', entityType: 'user' };
         if (method === 'POST') return { action: 'CREATE_ADMIN', entityType: 'user' };
+        if (method === 'PATCH' && path.includes('/activate') && !path.includes('/deactivate')) return { action: 'ACTIVATE_USER', entityType: 'user' };
         if (method === 'PATCH' && path.includes('/deactivate')) return { action: 'DEACTIVATE_USER', entityType: 'user' };
         if (method === 'DELETE') return { action: 'DELETE_USER', entityType: 'user' };
         if (method === 'GET') return { action: 'GET_USERS', entityType: 'user' };

@@ -1,10 +1,11 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { env } from '../../config/env.js';
+import type { UserRole } from '../middlewares/auth-guard.js';
 
 type AccessTokenPayload = {
     userId: string;
     email: string;
-    role: 'ADMIN' | 'USER';
+    role: UserRole;
     refreshTokenId: string;
     organizationId?: string;
 };
@@ -59,11 +60,11 @@ export const verifyRefreshToken = async (token: string): Promise<RefreshTokenPay
     }
 };
 
-export const generateResetToken = async (payload: ResetTokenPayload): Promise<string> => {
+export const generateResetToken = async (payload: ResetTokenPayload, expiresIn: string = env.JWT_RESET_EXPIRES_IN): Promise<string> => {
     return new SignJWT(payload)
         .setProtectedHeader({ alg: 'HS256' })
         .setIssuedAt()
-        .setExpirationTime(env.JWT_RESET_EXPIRES_IN)
+        .setExpirationTime(expiresIn)
         .sign(resetKey);
 };
 

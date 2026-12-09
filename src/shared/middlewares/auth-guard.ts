@@ -1,7 +1,10 @@
 import { Context, type Next } from 'hono';
 import { authenticate } from '../utils/authenticate.js';
 
-export type UserRole = 'ADMIN' | 'USER';
+export type UserRole = 'ADMIN' | 'OWNER' | 'COLLABORATOR';
+
+// Membre d'une organisation (OWNER ou COLLABORATOR), par opposition à l'ADMIN de la plateforme
+export const isOrgMember = (role: UserRole): boolean => role === 'OWNER' || role === 'COLLABORATOR';
 
 // Type du payload injecté dans le contexte (rôle et organisation relus en base à chaque requête)
 export type AuthPayload = {

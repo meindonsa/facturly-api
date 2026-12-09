@@ -48,7 +48,7 @@ subscriptionRoutes.get(
             }
 
             // Vérifier l'accès : ADMIN ou USER de cette org
-            if (auth.role === 'USER' && auth.organizationId !== organizationId) {
+            if (auth.role !== 'ADMIN' && auth.organizationId !== organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
             }
 

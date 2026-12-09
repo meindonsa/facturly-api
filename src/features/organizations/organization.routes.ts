@@ -46,6 +46,12 @@ organizationRoutes.get(
             if(!orgId || orgId.trim().length ==0) {
                 return sendError(c, 'NOT_FOUND', 'Organisation introuvable', 404);
             }
+
+            // Un membre ne voit que sa propre organisation
+            const auth = c.get('auth');
+            if (auth.role !== 'ADMIN' && auth.organizationId !== orgId) {
+                return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
+            }
             const org = await OrganizationService.getOrganization(orgId);
 
             if (!org) {
@@ -71,8 +77,8 @@ organizationRoutes.patch(
             const orgId = c.req.param('id');
             const payload = c.req.valid('json');
 
-            // Vérifier que c'est un ADMIN ou le user de cette org
-            if (auth.role !== 'ADMIN' && auth.organizationId !== orgId) {
+            // Seuls l'ADMIN et l'OWNER de cette organisation peuvent la modifier
+            if (auth.role !== 'ADMIN' && (auth.role !== 'OWNER' || auth.organizationId !== orgId)) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
             }
 
@@ -121,8 +127,8 @@ organizationRoutes.patch(
             const orgId = c.req.param('id');
             const { logoUrl } = c.req.valid('json');
 
-            // Vérifier que c'est un ADMIN ou le user de cette org
-            if (auth.role !== 'ADMIN' && auth.organizationId !== orgId) {
+            // Seuls l'ADMIN et l'OWNER de cette organisation peuvent la modifier
+            if (auth.role !== 'ADMIN' && (auth.role !== 'OWNER' || auth.organizationId !== orgId)) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
             }
 

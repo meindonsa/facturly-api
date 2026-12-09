@@ -11,8 +11,8 @@ export const user = pgTable(
         passwordHash: varchar('password_hash', { length: 255 }).notNull(),
         firstName: varchar('first_name', { length: 100 }).notNull(),
         lastName: varchar('last_name', { length: 100 }).notNull(),
-        role: userRoleEnum('role').notNull().default('USER'),
-        // Nullable uniquement pour un ADMIN
+        role: userRoleEnum('role').notNull().default('COLLABORATOR'),
+        // Nullable uniquement pour un ADMIN (OWNER et COLLABORATOR ont toujours une organisation)
         organizationId: uuid('organization_id').references(() => organization.id, {
             onDelete: 'cascade',
         }),
@@ -23,7 +23,7 @@ export const user = pgTable(
     (table) => [
         check(
             'user_role_organization_check',
-            sql`(role = 'ADMIN' AND organization_id IS NULL) OR (role = 'USER' AND organization_id IS NOT NULL)`
+            sql`(role = 'ADMIN' AND organization_id IS NULL) OR (role IN ('OWNER', 'COLLABORATOR') AND organization_id IS NOT NULL)`
         ),
     ]
 );

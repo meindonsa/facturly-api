@@ -33,7 +33,7 @@ export class SubscriptionService {
         const foundUser = users[0];
 
         // Vérifier que l'utilisateur appartient à l'organisation (ou est un ADMIN)
-        if (foundUser.role === 'USER' && foundUser.organizationId !== organizationId) {
+        if (foundUser.role !== 'ADMIN' && foundUser.organizationId !== organizationId) {
             throw new Error('L\'utilisateur n\'appartient pas à cette organisation');
         }
 

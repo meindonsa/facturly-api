@@ -41,6 +41,12 @@ export function invalidateCache(action: string, entityType?: string): void {
         case 'CREATE_ADMIN':
             cache.invalidate('GET:/users');
             break;
+        case 'INVITE_USER':
+            cache.invalidate('GET:/users');
+            break;
+        case 'ACTIVATE_USER':
+            cache.invalidate('GET:/users');
+            break;
         case 'DEACTIVATE_USER':
             cache.invalidate('GET:/users');
             break;

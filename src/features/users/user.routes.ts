@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { authGuard } from '../../shared/middlewares/auth-guard.js';
-import { UserService } from './user.service.js';
-import { createAdminSchema, listUsersQuerySchema } from './user.schema.js';
+import { authGuard, type AuthPayload } from '../../shared/middlewares/auth-guard.js';
+import { UserService, canManageUser } from './user.service.js';
+import { createAdminSchema, inviteCollaboratorSchema, listUsersQuerySchema } from './user.schema.js';
 import { sendSuccess, sendError } from '../../shared/utils/response.js';
 
 const userRoutes = new Hono<{ Variables: { auth: any } }>();
@@ -43,7 +43,7 @@ userRoutes.get(
             const { data, total } = await UserService.listUsers(
                 page,
                 limit,
-                auth.role as 'ADMIN' | 'USER',
+                auth.role,
                 auth.organizationId,
                 search,
                 role,
@@ -69,49 +69,82 @@ userRoutes.get(
     }
 );
 
-// PATCH /users/deactivate/:id - Désactiver un utilisateur (admin only)
-userRoutes.patch(
-    '/deactivate/:id',
+// POST /users/invite - Inviter un collaborateur dans son organisation (OWNER uniquement)
+userRoutes.post(
+    '/invite',
     authGuard,
+    zValidator('json', inviteCollaboratorSchema),
     async (c) => {
         try {
-            const auth = c.get('auth');
+            const auth = c.get('auth') as AuthPayload;
 
-            if (auth.role !== 'ADMIN') {
-                return sendError(c, 'FORBIDDEN', 'Seuls les administrateurs peuvent désactiver un utilisateur', 403);
+            if (auth.role !== 'OWNER' || !auth.organizationId) {
+                return sendError(c, 'FORBIDDEN', 'Seul le propriétaire de l\'organisation peut inviter un collaborateur', 403);
             }
 
-            const userId = c.req.param('id');
-
-            if (!userId) {
-                return sendError(c, 'INVALID_ID', 'ID utilisateur invalide', 400);
-            }
-
-            const updated = await UserService.deactivateUser(userId);
-            return sendSuccess(c, updated, 200);
+            const payload = c.req.valid('json');
+            const invited = await UserService.inviteCollaborator(auth.organizationId, payload);
+            return sendSuccess(c, invited, 201);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la désactivation';
-            return sendError(c, 'DEACTIVATE_USER_FAILED', message, 400);
+            const message = error instanceof Error ? error.message : 'Erreur lors de l\'invitation';
+            return sendError(c, 'INVITE_USER_FAILED', message, 400);
         }
     }
 );
 
-// DELETE /users/:id - Supprimer un utilisateur (admin only)
+// Bloquer / débloquer : ADMIN pour tous, OWNER pour les collaborateurs de son organisation
+const setActiveHandler = (isActive: boolean, errorCode: string) => async (c: any) => {
+    try {
+        const auth = c.get('auth') as AuthPayload;
+        const userId = c.req.param('id');
+
+        if (!userId) {
+            return sendError(c, 'INVALID_ID', 'ID utilisateur invalide', 400);
+        }
+
+        const target = await UserService.findManagedUser(userId);
+        if (!target) {
+            return sendError(c, 'NOT_FOUND', 'L\'utilisateur n\'existe pas', 404);
+        }
+
+        if (!canManageUser(auth, target)) {
+            return sendError(c, 'FORBIDDEN', 'Vous ne pouvez pas modifier cet utilisateur', 403);
+        }
+
+        const updated = await UserService.setUserActive(userId, isActive);
+        return sendSuccess(c, updated, 200);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Erreur lors de la mise à jour';
+        return sendError(c, errorCode, message, 400);
+    }
+};
+
+// PATCH /users/deactivate/:id - Bloquer un utilisateur
+userRoutes.patch('/deactivate/:id', authGuard, setActiveHandler(false, 'DEACTIVATE_USER_FAILED'));
+
+// PATCH /users/activate/:id - Débloquer un utilisateur
+userRoutes.patch('/activate/:id', authGuard, setActiveHandler(true, 'ACTIVATE_USER_FAILED'));
+
+// DELETE /users/:id - Supprimer un utilisateur (ADMIN, ou OWNER pour ses collaborateurs)
 userRoutes.delete(
     '/:id',
     authGuard,
     async (c) => {
         try {
-            const auth = c.get('auth');
-
-            if (auth.role !== 'ADMIN') {
-                return sendError(c, 'FORBIDDEN', 'Seuls les administrateurs peuvent supprimer un utilisateur', 403);
-            }
-
+            const auth = c.get('auth') as AuthPayload;
             const userId = c.req.param('id');
 
             if (!userId) {
                 return sendError(c, 'INVALID_ID', 'ID utilisateur invalide', 400);
+            }
+
+            const target = await UserService.findManagedUser(userId);
+            if (!target) {
+                return sendError(c, 'NOT_FOUND', 'L\'utilisateur n\'existe pas', 404);
+            }
+
+            if (!canManageUser(auth, target)) {
+                return sendError(c, 'FORBIDDEN', 'Vous ne pouvez pas supprimer cet utilisateur', 403);
             }
 
             await UserService.deleteUser(userId);

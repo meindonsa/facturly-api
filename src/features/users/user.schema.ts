@@ -10,12 +10,21 @@ export const createAdminSchema = z.object({
 
 export type CreateAdminRequest = z.infer<typeof createAdminSchema>;
 
+// Inviter un collaborateur dans son organisation (OWNER uniquement)
+export const inviteCollaboratorSchema = z.object({
+    email: z.email('Email invalide'),
+    firstName: z.string().min(1, 'Le prénom est requis'),
+    lastName: z.string().min(1, 'Le nom est requis'),
+});
+
+export type InviteCollaboratorRequest = z.infer<typeof inviteCollaboratorSchema>;
+
 // Query parameters pour la liste
 export const listUsersQuerySchema = z.object({
     page: z.coerce.number().default(1).pipe(z.number().int().positive()),
     limit: z.coerce.number().default(10).pipe(z.number().int().positive().max(100)),
     search: z.string().optional(), // Recherche par email, firstName ou lastName
-    role: z.enum(['ADMIN', 'USER']).optional(), // Filtrer par rôle
+    role: z.enum(['ADMIN', 'OWNER', 'COLLABORATOR']).optional(), // Filtrer par rôle
     organizationId: z.uuid().optional(), // Filtrer par organisation (admins only)
     isActive: z.enum(['true', 'false']).transform(v => v === 'true').optional(), // Filtrer actifs/inactifs
 });
@@ -29,7 +38,7 @@ export const userResponseSchema = z.object({
     firstName: z.string(),
     lastName: z.string(),
     fullName: z.string(),
-    role: z.enum(['ADMIN', 'USER']),
+    role: z.enum(['ADMIN', 'OWNER', 'COLLABORATOR']),
     organization: z.object({
         id: z.uuid(),
         name: z.string(),

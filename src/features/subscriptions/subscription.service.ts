@@ -1,3 +1,4 @@
+import { cache } from '../../shared/utils/cache.js';
 import { eq, and, count, gt, lt } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import {subscription, organization, user} from '../../db/schema/index.js';
@@ -54,6 +55,7 @@ export class SubscriptionService {
             })
             .returning();
 
+        cache.invalidate('/subscriptions');
         return this.getSubscriptionWithJoins(newSub[0].id);
     }
 

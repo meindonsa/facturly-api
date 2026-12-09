@@ -1,6 +1,7 @@
 import {and, count, eq, ilike, inArray, or} from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { invoice, invoiceItem, organization } from '../../db/schema/index.js';
+import { cache } from '../../shared/utils/cache.js';
 import type {CreateInvoiceRequest, InvoiceResponse, UpdateInvoiceRequest} from './invoice.schema.js';
 
 export class InvoiceService {
@@ -77,6 +78,7 @@ export class InvoiceService {
             .values(itemsToInsert)
             .returning();
 
+        cache.invalidate('/invoices');
         return this.mapToResponse(createdInvoice, createdItems);
     }
 
@@ -178,6 +180,7 @@ export class InvoiceService {
             .where(eq(invoice.id, invoiceId))
             .returning();
 
+        cache.invalidate('/invoices');
         return this.mapToResponse(updated[0], updatedItems);
     }
 
@@ -253,6 +256,7 @@ export class InvoiceService {
             .from(invoiceItem)
             .where(eq(invoiceItem.invoiceId, invoiceId));
 
+        cache.invalidate('/invoices');
         return this.mapToResponse(updated[0], items);
     }
 
@@ -297,6 +301,7 @@ export class InvoiceService {
             .from(invoiceItem)
             .where(eq(invoiceItem.invoiceId, invoiceId));
 
+        cache.invalidate('/invoices');
         return this.mapToResponse(updated[0], items);
     }
 
@@ -418,5 +423,6 @@ export class InvoiceService {
         await db
             .delete(invoice)
             .where(eq(invoice.id, invoiceId));
+        cache.invalidate('/invoices');
     }
 }

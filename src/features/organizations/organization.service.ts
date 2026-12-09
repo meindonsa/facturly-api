@@ -86,6 +86,7 @@ export class OrganizationService {
         }
 
         cache.invalidate('/organizations');
+        cache.invalidate('/subscriptions');
         return this.mapToResponse(updated[0]);
     }
 

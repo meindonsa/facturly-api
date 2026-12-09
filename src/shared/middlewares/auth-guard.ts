@@ -1,29 +1,30 @@
-import { Context, type Next} from 'hono';
-import { verifyAccessToken } from '../utils/jwt.js';
+import { Context, type Next } from 'hono';
+import { authenticate } from '../utils/authenticate.js';
 
-// Type du payload JWT injecté dans le contexte
+export type UserRole = 'ADMIN' | 'USER';
+
+// Type du payload injecté dans le contexte (rôle et organisation relus en base à chaque requête)
 export type AuthPayload = {
     userId: string;
     email: string;
-    role: 'ADMIN' | 'USER';
-    refreshTokenId: string; // ✅ Ajouter l'ID du refresh token
+    role: UserRole;
+    refreshTokenId: string;
     organizationId?: string;
 };
 
 export const authGuard = async (c: Context, next: Next) => {
-    const authHeader = c.req.header('Authorization');
-
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return c.json({ success: false, error: { code: 'MISSING_TOKEN', message: 'Token manquant' } }, 401);
+    // Déjà authentifié plus tôt dans la chaîne (ex. par le middleware de cache)
+    if (c.get('auth')) {
+        await next();
+        return;
     }
 
-    const token = authHeader.slice(7);
-    const payload = await verifyAccessToken(token);
+    const result = await authenticate(c.req.header('Authorization'));
 
-    if (!payload) {
-        return c.json({ success: false, error: { code: 'INVALID_TOKEN', message: 'Token invalide ou expiré' } }, 401);
+    if (!result.ok) {
+        return c.json({ success: false, error: { code: result.code, message: result.message } }, result.status);
     }
 
-    c.set('auth', payload);
+    c.set('auth', result.payload);
     await next();
 };

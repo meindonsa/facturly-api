@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-// Créer un admin
+// Créer un admin : il reçoit un e-mail avec un lien pour choisir son mot de passe
 export const createAdminSchema = z.object({
     email: z.email('Email invalide'),
-    password: z.string().min(8, 'Le mot de passe doit faire au moins 8 caractères'),
     firstName: z.string().min(1, 'Le prénom est requis'),
     lastName: z.string().min(1, 'Le nom est requis'),
 });

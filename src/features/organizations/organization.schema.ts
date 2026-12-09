@@ -1,11 +1,16 @@
 import { z } from 'zod';
 
-// Créer une nouvelle organisation (admin only)
+// Créer une organisation (ADMIN) : toujours avec son OWNER, une organisation n'existe pas sans OWNER
 export const createOrganizationSchema = z.object({
     name: z.string().min(1, 'Le nom de l\'organisation est requis'),
     email: z.email('Email invalide').optional(),
     phone: z.string().optional(),
     address: z.string().optional(),
+    owner: z.object({
+        email: z.email('Email du propriétaire invalide'),
+        firstName: z.string().min(1, 'Le prénom du propriétaire est requis'),
+        lastName: z.string().min(1, 'Le nom du propriétaire est requis'),
+    }),
 });
 
 export type CreateOrganizationRequest = z.infer<typeof createOrganizationSchema>;

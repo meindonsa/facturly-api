@@ -10,13 +10,18 @@ export const organizationStatusEnum = pgEnum('organization_status', [
     'ACTIVE',
     'SUSPENDED',
     'INACTIVE',
+    'DELETED', // suppression logique : conservée pour les statistiques, plus aucune action possible
 ]);
 
 export const invoiceStatusEnum = pgEnum('invoice_status', [
     'DRAFT',
     'PAID',
     'CANCELLED',
+    'DELETED', // suppression logique : exclue des listes, conservée pour les statistiques
 ]);
+
+// Statut d'un utilisateur : BLOCKED = bloqué par un ADMIN ou son OWNER, DELETED = suppression logique
+export const userStatusEnum = pgEnum('user_status', ['ACTIVE', 'BLOCKED', 'DELETED']);
 
 // Niveau de sévérité pour la table de logs
 export const logLevelEnum = pgEnum('log_level', ['INFO', 'WARNING', 'ERROR', 'CRITICAL']);

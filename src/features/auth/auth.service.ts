@@ -19,6 +19,26 @@ import type {
 } from "./auth.schema.js";
 
 export class AuthService {
+    // Refuse la connexion d'un compte non actif ou d'un membre d'une organisation supprimée
+    private static async assertCanSignIn(found: { status: string; organizationId: string | null }): Promise<void> {
+        if (found.status === 'BLOCKED') {
+            throw new Error('Votre compte est désactivé');
+        }
+        if (found.status === 'DELETED') {
+            throw new Error('Votre compte n\'existe plus');
+        }
+        if (found.organizationId) {
+            const orgs = await db
+                .select({ status: organization.status })
+                .from(organization)
+                .where(eq(organization.id, found.organizationId))
+                .limit(1);
+            if (orgs[0]?.status === 'DELETED') {
+                throw new Error('Votre organisation a été supprimée');
+            }
+        }
+    }
+
     // Inscription libre : crée l'organisation (PENDING) et son OWNER dans une même transaction
     static async registerUser(req: RegisterUserRequest): Promise<RegisterResponse> {
         const { email, password, firstName, lastName, organization: org } = req;
@@ -89,14 +109,16 @@ export class AuthService {
 
         const foundUser = users[0];
 
+        if (foundUser.status === 'DELETED') {
+            throw new Error('Email ou mot de passe incorrect');
+        }
+
         const passwordValid = await verifyPassword(password, foundUser.passwordHash);
         if (!passwordValid) {
             throw new Error('Email ou mot de passe incorrect');
         }
 
-        if (!foundUser.isActive) {
-            throw new Error('Votre compte est désactivé');
-        }
+        await this.assertCanSignIn(foundUser);
 
         const refreshTokenValue = await this.createRefreshToken(foundUser.id);
         const accessToken = await generateAccessToken({
@@ -160,9 +182,7 @@ export class AuthService {
 
         const foundUser = users[0];
 
-        if (!foundUser.isActive) {
-            throw new Error('Votre compte est désactivé');
-        }
+        await this.assertCanSignIn(foundUser);
 
         const newAccessToken = await generateAccessToken({
             userId: foundUser.id,
@@ -258,8 +278,8 @@ export class AuthService {
 
         const foundUser = users[0];
 
-        // Un compte bloqué ne peut pas récupérer d'accès
-        if (!foundUser.isActive) {
+        // Un compte bloqué ou supprimé ne peut pas récupérer d'accès
+        if (foundUser.status !== 'ACTIVE') {
             return;
         }
 
@@ -332,7 +352,7 @@ export class AuthService {
 
         const users = await db.select().from(user).where(eq(user.id, payload.userId)).limit(1);
 
-        if (users.length === 0 || users[0].email !== payload.email || !users[0].isActive) {
+        if (users.length === 0 || users[0].email !== payload.email || users[0].status !== 'ACTIVE') {
             throw new Error('Lien invalide ou expiré');
         }
 

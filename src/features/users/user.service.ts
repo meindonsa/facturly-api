@@ -1,4 +1,4 @@
-import { eq, and, ilike, or, count, isNull } from 'drizzle-orm';
+import { eq, and, ilike, or, count, isNull, ne } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { user, organization, refreshToken } from '../../db/schema/index.js';
 import { hashPassword } from '../../shared/utils/password.js';
@@ -8,7 +8,7 @@ import { env } from '../../config/env.js';
 import type { AuthPayload, UserRole } from '../../shared/middlewares/auth-guard.js';
 import type { CreateAdminRequest, InviteCollaboratorRequest, UserResponse } from './user.schema.js';
 
-type ManagedUser = { id: string; role: UserRole; organizationId: string | null };
+type ManagedUser = { id: string; role: UserRole; organizationId: string | null; status: 'ACTIVE' | 'BLOCKED' | 'DELETED' };
 
 /**
  * Qui peut gérer (bloquer, débloquer, supprimer) qui :
@@ -66,7 +66,8 @@ export class UserService {
         search?: string,
         roleFilter?: string,
         organizationIdFilter?: string,
-        isActive?: boolean
+        isActive?: boolean,
+        statusFilter?: 'ACTIVE' | 'BLOCKED' | 'DELETED'
     ): Promise<{ data: UserResponse[]; total: number }> {
         const conditions: any[] = [];
 
@@ -83,9 +84,14 @@ export class UserService {
             conditions.push(eq(user.role, roleFilter as any));
         }
 
-        // Filtrer par statut actif/inactif
-        if (isActive !== undefined) {
-            conditions.push(eq(user.isActive, isActive));
+        // Statut : les comptes supprimés sont exclus, sauf demande explicite d'un ADMIN
+        if (statusFilter && (statusFilter !== 'DELETED' || userRole === 'ADMIN')) {
+            conditions.push(eq(user.status, statusFilter));
+        } else {
+            conditions.push(ne(user.status, 'DELETED'));
+            if (isActive !== undefined) {
+                conditions.push(eq(user.status, isActive ? 'ACTIVE' : 'BLOCKED'));
+            }
         }
 
         // Recherche
@@ -129,11 +135,13 @@ export class UserService {
     // Récupérer un utilisateur (pour les contrôles de droits)
     static async findManagedUser(userId: string): Promise<ManagedUser | null> {
         const users = await db
-            .select({ id: user.id, role: user.role, organizationId: user.organizationId })
+            .select({ id: user.id, role: user.role, organizationId: user.organizationId, status: user.status })
             .from(user)
             .where(eq(user.id, userId))
             .limit(1);
-        return users[0] ?? null;
+        // Un compte supprimé n'existe plus pour les actions
+        if (!users[0] || users[0].status === 'DELETED') return null;
+        return users[0];
     }
 
     // Inviter un COLLABORATOR dans l'organisation de l'OWNER : le compte est créé
@@ -172,11 +180,12 @@ export class UserService {
         return this.mapToResponse(created, orgs[0]);
     }
 
-    // Bloquer ou débloquer un utilisateur
-    static async setUserActive(userId: string, isActive: boolean): Promise<UserResponse> {
+    // Changer le statut : ACTIVE (débloquer), BLOCKED (bloquer) ou DELETED (suppression logique).
+    // Les données ne sont jamais supprimées : elles restent pour les statistiques.
+    static async setUserStatus(userId: string, status: 'ACTIVE' | 'BLOCKED' | 'DELETED'): Promise<UserResponse> {
         const updated = await db
             .update(user)
-            .set({ isActive, updatedAt: new Date() })
+            .set({ status, updatedAt: new Date() })
             .where(eq(user.id, userId))
             .returning();
 
@@ -184,8 +193,8 @@ export class UserService {
             throw new Error('L\'utilisateur n\'existe pas');
         }
 
-        if (!isActive) {
-            // Un utilisateur bloqué perd toutes ses sessions
+        if (status !== 'ACTIVE') {
+            // Un utilisateur bloqué ou supprimé perd toutes ses sessions
             await db
                 .update(refreshToken)
                 .set({ revokedAt: new Date() })
@@ -204,14 +213,6 @@ export class UserService {
         return this.mapToResponse(updated[0], null);
     }
 
-    // Supprimer complètement un utilisateur
-    static async deleteUser(userId: string): Promise<void> {
-        const deleted = await db.delete(user).where(eq(user.id, userId)).returning({ id: user.id });
-        if (deleted.length === 0) {
-            throw new Error('L\'utilisateur n\'existe pas');
-        }
-    }
-
     // Mapper une row vers une réponse typée
     private static mapToResponse(usr: any, org: any): UserResponse {
         return {
@@ -222,7 +223,8 @@ export class UserService {
             fullName: `${usr.firstName} ${usr.lastName}`,
             role: usr.role,
             organization: org ? { id: org.id, name: org.name } : null,
-            isActive: usr.isActive,
+            isActive: usr.status === 'ACTIVE',
+            status: usr.status,
             createdAt: usr.createdAt,
             updatedAt: usr.updatedAt,
         };

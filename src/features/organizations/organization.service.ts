@@ -1,10 +1,11 @@
-import { eq, or, ilike, count } from 'drizzle-orm';
+import { eq, or, ilike, count, and, ne } from 'drizzle-orm';
 import { db, } from '../../config/db.js';
 import { organization, user } from '../../db/schema/index.js';
 import { env } from '../../config/env.js';
 import { getEmailService } from '../../shared/services/email.service.js';
 import { createPasswordSetupLink, unusablePasswordHash } from '../../shared/services/password-setup.service.js';
 
+type OrganizationStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'INACTIVE' | 'DELETED';
 type OwnerSummary = { id: string; email: string; firstName: string; lastName: string };
 import { cache } from '../../shared/utils/cache.js';
 import type {
@@ -74,10 +75,15 @@ export class OrganizationService {
         };
     }
 
-    // Supprimer une organisation (ADMIN) : supprime aussi ses utilisateurs, factures et abonnements
+    // Supprimer une organisation (ADMIN) : suppression logique, statut DELETED.
+    // Ses données restent pour les statistiques ; ses membres ne peuvent plus se connecter.
     static async deleteOrganization(orgId: string): Promise<void> {
-        const deleted = await db.delete(organization).where(eq(organization.id, orgId)).returning({ id: organization.id });
-        if (deleted.length === 0) {
+        const updated = await db
+            .update(organization)
+            .set({ status: 'DELETED', updatedAt: new Date() })
+            .where(and(eq(organization.id, orgId), ne(organization.status, 'DELETED')))
+            .returning({ id: organization.id });
+        if (updated.length === 0) {
             throw new Error('L\'organisation n\'existe pas');
         }
         cache.invalidate('/organizations');
@@ -136,7 +142,8 @@ export class OrganizationService {
         const updated = await db
             .update(organization)
             .set({ status: req.status as any, updatedAt: new Date() })
-            .where(eq(organization.id, orgId))
+            // Une organisation supprimée ne change plus de statut
+            .where(and(eq(organization.id, orgId), ne(organization.status, 'DELETED')))
             .returning();
 
         if (updated.length === 0) {
@@ -178,13 +185,16 @@ export class OrganizationService {
         };
     }
 
-    static async listOrganizations(page: number, limit: number, search?: string): Promise<{ data: OrganizationResponse[]; total: number }> {
-        const whereCondition = search
-            ? or(
+    static async listOrganizations(page: number, limit: number, search?: string, status?: OrganizationStatus): Promise<{ data: OrganizationResponse[]; total: number }> {
+        // Les organisations supprimées sont exclues, sauf si on les demande explicitement (statistiques)
+        const conditions = [status ? eq(organization.status, status) : ne(organization.status, 'DELETED')];
+        if (search) {
+            conditions.push(or(
                 ilike(organization.name, `%${search}%`),
                 ilike(organization.email, `%${search}%`)
-            )
-            : undefined;
+            )!);
+        }
+        const whereCondition = and(...conditions);
 
         // Récupérer le total
         const totalResult = await db

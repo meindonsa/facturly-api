@@ -40,7 +40,7 @@ export const invoiceResponseSchema = z.object({
     id: z.uuid(),
     organizationId: z.uuid(),
     number: z.string(),
-    status: z.enum(['DRAFT', 'PAID', 'CANCELLED']),
+    status: z.enum(['DRAFT', 'PAID', 'CANCELLED', 'DELETED']),
     clientName: z.string(),
     clientEmail: z.email().nullable(),
     clientAddress: z.string().nullable(),

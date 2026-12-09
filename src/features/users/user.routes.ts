@@ -38,7 +38,7 @@ userRoutes.get(
     async (c) => {
         try {
             const auth = c.get('auth');
-            const { page, limit, search, role, organizationId, isActive } = c.req.valid('query');
+            const { page, limit, search, role, organizationId, isActive, status } = c.req.valid('query');
 
             const { data, total } = await UserService.listUsers(
                 page,
@@ -48,7 +48,8 @@ userRoutes.get(
                 search,
                 role,
                 organizationId,
-                isActive
+                isActive,
+                status
             );
 
             const totalPages = Math.ceil(total / limit);
@@ -111,7 +112,7 @@ const setActiveHandler = (isActive: boolean, errorCode: string) => async (c: any
             return sendError(c, 'FORBIDDEN', 'Vous ne pouvez pas modifier cet utilisateur', 403);
         }
 
-        const updated = await UserService.setUserActive(userId, isActive);
+        const updated = await UserService.setUserStatus(userId, isActive ? 'ACTIVE' : 'BLOCKED');
         return sendSuccess(c, updated, 200);
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Erreur lors de la mise à jour';
@@ -125,7 +126,7 @@ userRoutes.patch('/deactivate/:id', authGuard, setActiveHandler(false, 'DEACTIVA
 // PATCH /users/activate/:id - Débloquer un utilisateur
 userRoutes.patch('/activate/:id', authGuard, setActiveHandler(true, 'ACTIVATE_USER_FAILED'));
 
-// DELETE /users/:id - Supprimer un utilisateur (ADMIN, ou OWNER pour ses collaborateurs)
+// DELETE /users/:id - Supprimer (logiquement) un utilisateur (ADMIN, ou OWNER pour ses collaborateurs)
 userRoutes.delete(
     '/:id',
     authGuard,
@@ -152,7 +153,8 @@ userRoutes.delete(
                 return sendError(c, 'FORBIDDEN', 'Le propriétaire ne peut pas être supprimé seul : supprimez l\'organisation', 403);
             }
 
-            await UserService.deleteUser(userId);
+            // Suppression logique : le compte passe à DELETED, ses données restent pour les statistiques
+            await UserService.setUserStatus(userId, 'DELETED');
             return sendSuccess(c, { message: 'L\'utilisateur a été supprimé avec succès' }, 200);
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Erreur lors de la suppression';

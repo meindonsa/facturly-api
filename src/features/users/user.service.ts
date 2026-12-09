@@ -1,7 +1,6 @@
 import { eq, and, ilike, or, count, isNull, ne } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { user, organization, refreshToken } from '../../db/schema/index.js';
-import { hashPassword } from '../../shared/utils/password.js';
 import { createPasswordSetupLink, unusablePasswordHash } from '../../shared/services/password-setup.service.js';
 import { getEmailService } from '../../shared/services/email.service.js';
 import { env } from '../../config/env.js';
@@ -27,7 +26,7 @@ export const canManageUser = (actor: AuthPayload, target: ManagedUser): boolean 
 export class UserService {
     // Créer un nouvel admin
     static async createAdmin(req: CreateAdminRequest): Promise<UserResponse> {
-        const { email, password, firstName, lastName } = req;
+        const { email, firstName, lastName } = req;
 
         // Vérifier que l'email n'existe pas déjà
         const existing = await db
@@ -40,19 +39,30 @@ export class UserService {
             throw new Error('Cet email est déjà utilisé');
         }
 
-        const passwordHash = await hashPassword(password);
-
+        // Mot de passe inutilisable : le nouvel admin choisit le sien via le lien reçu par e-mail
         const newUser = await db
             .insert(user)
             .values({
                 email,
-                passwordHash,
+                passwordHash: await unusablePasswordHash(),
                 firstName,
                 lastName,
                 role: 'ADMIN',
                 organizationId: null,
             })
             .returning();
+
+        const link = await createPasswordSetupLink(newUser[0], env.BACKOFFICE_URL);
+        const emailService = getEmailService();
+        if (!emailService) {
+            console.warn('Mail service not configured, admin setup link generated but not sent:', link);
+        } else {
+            try {
+                await emailService.sendAdminSetupEmail(newUser[0].email, link);
+            } catch (e) {
+                console.error('Failed to send admin setup email (utiliser « Mot de passe oublié » sur le backoffice) :', e);
+            }
+        }
 
         return this.mapToResponse(newUser[0], null);
     }

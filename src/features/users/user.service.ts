@@ -1,6 +1,6 @@
-import { eq, and, ilike, or, count } from 'drizzle-orm';
+import { eq, and, ilike, or, count, isNull } from 'drizzle-orm';
 import { db } from '../../config/db.js';
-import { user, organization } from '../../db/schema/index.js';
+import { user, organization, refreshToken } from '../../db/schema/index.js';
 import { hashPassword } from '../../shared/utils/password.js';
 import type { CreateAdminRequest, UserResponse } from './user.schema.js';
 
@@ -123,6 +123,12 @@ export class UserService {
             .set({ isActive: false, updatedAt: new Date() })
             .where(eq(user.id, userId))
             .returning();
+
+        // Un utilisateur bloqué perd toutes ses sessions
+        await db
+            .update(refreshToken)
+            .set({ revokedAt: new Date() })
+            .where(and(eq(refreshToken.userId, userId), isNull(refreshToken.revokedAt)));
 
         // Récupérer l'organisation si c'est un USER
         if (updated[0].organizationId) {

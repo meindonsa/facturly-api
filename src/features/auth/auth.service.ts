@@ -121,6 +121,10 @@ export class AuthService {
             throw new Error('Email ou mot de passe incorrect');
         }
 
+        if (!foundUser.isActive) {
+            throw new Error('Votre compte est désactivé');
+        }
+
         const refreshTokenValue = await this.createRefreshToken(foundUser.id);
         const accessToken = await generateAccessToken({
             userId: foundUser.id,
@@ -182,6 +186,10 @@ export class AuthService {
         }
 
         const foundUser = users[0];
+
+        if (!foundUser.isActive) {
+            throw new Error('Votre compte est désactivé');
+        }
 
         const newAccessToken = await generateAccessToken({
             userId: foundUser.id,
@@ -277,6 +285,11 @@ export class AuthService {
 
         const foundUser = users[0];
 
+        // Un compte bloqué ne peut pas récupérer d'accès
+        if (!foundUser.isActive) {
+            return;
+        }
+
         // Invalider les anciens tokens de reset
         await db.delete(passwordResetToken).where(eq(passwordResetToken.userId, foundUser.id));
 
@@ -346,7 +359,7 @@ export class AuthService {
 
         const users = await db.select().from(user).where(eq(user.id, payload.userId)).limit(1);
 
-        if (users.length === 0 || users[0].email !== payload.email) {
+        if (users.length === 0 || users[0].email !== payload.email || !users[0].isActive) {
             throw new Error('Lien invalide ou expiré');
         }
 

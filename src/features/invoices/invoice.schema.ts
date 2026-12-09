@@ -40,7 +40,7 @@ export const invoiceResponseSchema = z.object({
     id: z.uuid(),
     organizationId: z.uuid(),
     number: z.string(),
-    status: z.enum(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED']),
+    status: z.enum(['DRAFT', 'PAID', 'CANCELLED']),
     clientName: z.string(),
     clientEmail: z.email().nullable(),
     clientAddress: z.string().nullable(),
@@ -102,7 +102,7 @@ export const listInvoicesQuerySchema = z.object({
     page: z.coerce.number().default(1).pipe(z.number().int().positive()),
     limit: z.coerce.number().default(10).pipe(z.number().int().positive().max(100)),
     search: z.string().optional(), // Recherche par numéro ou nom client
-    status: z.enum(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED']).optional(), // Filtrer par statut
+    status: z.enum(['DRAFT', 'PAID', 'CANCELLED']).optional(), // Filtrer par statut
     organizationId: z.uuid().optional(), // Pour les admins (récupérer les invoices d'une org spécifique)
 });
 

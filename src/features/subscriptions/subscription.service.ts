@@ -1,5 +1,5 @@
 import { cache } from '../../shared/utils/cache.js';
-import { eq, and, count, gt, lt } from 'drizzle-orm';
+import { eq, and, count, gt, lt, desc } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import {subscription, organization, user} from '../../db/schema/index.js';
 import type {
@@ -114,7 +114,8 @@ export class SubscriptionService {
                     gt(subscription.expiresAt, now)
                 )
             )
-            .orderBy(subscription.expiresAt)
+            // En cas de chevauchement, le plus récemment payé l'emporte
+            .orderBy(desc(subscription.paidAt), desc(subscription.createdAt))
             .limit(1);
 
         if (subs.length === 0) {

@@ -1,6 +1,11 @@
 import { eq, or, ilike, count } from 'drizzle-orm';
 import { db, } from '../../config/db.js';
-import { organization } from '../../db/schema/index.js';
+import { organization, user } from '../../db/schema/index.js';
+import { env } from '../../config/env.js';
+import { getEmailService } from '../../shared/services/email.service.js';
+import { createPasswordSetupLink, unusablePasswordHash } from '../../shared/services/password-setup.service.js';
+
+type OwnerSummary = { id: string; email: string; firstName: string; lastName: string };
 import { cache } from '../../shared/utils/cache.js';
 import type {
     CreateOrganizationRequest,
@@ -12,20 +17,73 @@ import type {
 
 export class OrganizationService {
 
-    static async createOrganization(req: CreateOrganizationRequest): Promise<OrganizationResponse> {
-        const newOrg = await db
-            .insert(organization)
-            .values({
-                name: req.name,
-                email: req.email || null,
-                phone: req.phone || null,
-                address: req.address || null,
-                status: 'PENDING',
-            })
-            .returning();
+    // Créer une organisation et son OWNER (ADMIN). L'OWNER reçoit un lien pour choisir son mot de passe.
+    static async createOrganization(req: CreateOrganizationRequest): Promise<OrganizationResponse & { owner: OwnerSummary }> {
+        const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, req.owner.email)).limit(1);
+        if (existing.length > 0) {
+            throw new Error('Cet email est déjà utilisé');
+        }
+
+        const passwordHash = await unusablePasswordHash();
+
+        const { org, owner } = await db.transaction(async (tx) => {
+            const [org] = await tx
+                .insert(organization)
+                .values({
+                    name: req.name,
+                    email: req.email || null,
+                    phone: req.phone || null,
+                    address: req.address || null,
+                    status: 'PENDING',
+                })
+                .returning();
+
+            const [owner] = await tx
+                .insert(user)
+                .values({
+                    email: req.owner.email,
+                    passwordHash,
+                    firstName: req.owner.firstName,
+                    lastName: req.owner.lastName,
+                    role: 'OWNER',
+                    organizationId: org.id,
+                })
+                .returning();
+
+            return { org, owner };
+        });
 
         cache.invalidate('/organizations');
-        return this.mapToResponse(newOrg[0]);
+        cache.invalidate('/users');
+
+        const link = await createPasswordSetupLink(owner, env.FRONTEND_URL);
+        const emailService = getEmailService();
+        if (!emailService) {
+            console.warn('Mail service not configured, owner setup link generated but not sent:', link);
+        } else {
+            try {
+                await emailService.sendOwnerSetupEmail(owner.email, org.name, link);
+            } catch (e) {
+                console.error('Failed to send owner setup email:', e);
+            }
+        }
+
+        return {
+            ...this.mapToResponse(org),
+            owner: { id: owner.id, email: owner.email, firstName: owner.firstName, lastName: owner.lastName },
+        };
+    }
+
+    // Supprimer une organisation (ADMIN) : supprime aussi ses utilisateurs, factures et abonnements
+    static async deleteOrganization(orgId: string): Promise<void> {
+        const deleted = await db.delete(organization).where(eq(organization.id, orgId)).returning({ id: organization.id });
+        if (deleted.length === 0) {
+            throw new Error('L\'organisation n\'existe pas');
+        }
+        cache.invalidate('/organizations');
+        cache.invalidate('/users');
+        cache.invalidate('/invoices');
+        cache.invalidate('/subscriptions');
     }
 
     // Récupérer une organisation par ID

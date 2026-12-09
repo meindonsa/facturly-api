@@ -147,6 +147,11 @@ userRoutes.delete(
                 return sendError(c, 'FORBIDDEN', 'Vous ne pouvez pas supprimer cet utilisateur', 403);
             }
 
+            // Une organisation ne peut pas exister sans OWNER : on supprime l'organisation, pas son OWNER
+            if (target.role === 'OWNER') {
+                return sendError(c, 'FORBIDDEN', 'Le propriétaire ne peut pas être supprimé seul : supprimez l\'organisation', 403);
+            }
+
             await UserService.deleteUser(userId);
             return sendSuccess(c, { message: 'L\'utilisateur a été supprimé avec succès' }, 200);
         } catch (error) {

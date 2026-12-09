@@ -52,6 +52,17 @@ export class EmailService {
         });
     }
 
+    async sendOwnerSetupEmail(email: string, organizationName: string, setupLink: string): Promise<void> {
+        await this.send({
+            app: env.MAIL_APP,
+            to: email,
+            subject: `Votre organisation ${organizationName} sur Facturly`,
+            templateType: 'welcome',
+            text: `Un compte propriétaire a été créé pour vous sur Facturly pour l'organisation ${organizationName}. Cliquez sur le lien ci-dessous pour choisir votre mot de passe (valable 72 heures).`,
+            link: setupLink,
+        });
+    }
+
     async sendInvitationEmail(email: string, organizationName: string, inviteLink: string): Promise<void> {
         await this.send({
             app: env.MAIL_APP,

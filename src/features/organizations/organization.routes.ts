@@ -77,8 +77,8 @@ organizationRoutes.patch(
             const orgId = c.req.param('id');
             const payload = c.req.valid('json');
 
-            // Seuls l'ADMIN et l'OWNER de cette organisation peuvent la modifier
-            if (auth.role !== 'ADMIN' && (auth.role !== 'OWNER' || auth.organizationId !== orgId)) {
+            // Seul l'OWNER de cette organisation peut modifier ses infos et son logo
+            if (auth.role !== 'OWNER' || auth.organizationId !== orgId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
             }
 
@@ -127,8 +127,8 @@ organizationRoutes.patch(
             const orgId = c.req.param('id');
             const { logoUrl } = c.req.valid('json');
 
-            // Seuls l'ADMIN et l'OWNER de cette organisation peuvent la modifier
-            if (auth.role !== 'ADMIN' && (auth.role !== 'OWNER' || auth.organizationId !== orgId)) {
+            // Seul l'OWNER de cette organisation peut modifier ses infos et son logo
+            if (auth.role !== 'OWNER' || auth.organizationId !== orgId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
             }
 
@@ -168,6 +168,25 @@ organizationRoutes.get(
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
             return sendError(c, 'LIST_ORGANIZATIONS_FAILED', message, 400);
+        }
+    }
+);
+
+// DELETE /organizations/:id - Supprimer une organisation et tout son contenu (ADMIN)
+organizationRoutes.delete(
+    '/:id',
+    authGuard,
+    async (c) => {
+        try {
+            const auth = c.get('auth');
+            if (auth.role !== 'ADMIN') {
+                return sendError(c, 'FORBIDDEN', 'Seuls les administrateurs peuvent supprimer une organisation', 403);
+            }
+            await OrganizationService.deleteOrganization(c.req.param('id') as string);
+            return sendSuccess(c, { message: 'L\'organisation a été supprimée avec succès' }, 200);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Erreur lors de la suppression';
+            return sendError(c, 'DELETE_ORGANIZATION_FAILED', message, 400);
         }
     }
 );

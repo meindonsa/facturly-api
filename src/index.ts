@@ -14,6 +14,8 @@ import {rateLimitMiddleware} from "./shared/middlewares/rate-limit-middleware.js
 import {cachingMiddleware} from "./shared/middlewares/caching-middleware.js";
 import cacheRoutes from "./features/cache/cache.routes.js";
 import {corsMiddleware} from "./shared/middlewares/cors-middleware.js";
+import {ensureInitialAdmin} from "./shared/services/bootstrap-admin.service.js";
+import {startCron, stopCron} from "./shared/services/cron.service.js";
 const app = new Hono()
 
 // Middlewares globaux
@@ -39,6 +41,9 @@ app.route('/invoices', invoiceRoutes);
 app.route('/subscriptions', subscriptionRoutes);
 app.route('/organizations', organizationRoutes);
 
+await ensureInitialAdmin();
+startCron();
+
 serve({
   fetch: app.fetch,
   port: env.PORT
@@ -50,6 +55,7 @@ serve({
 
 process.on('SIGTERM', async () => {
   console.log('⏹️ SIGTERM reçu, fermeture propre...');
+  stopCron();
   await closeDb();
   process.exit(0);
 });

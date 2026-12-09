@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../config/db.js';
-import { user, refreshToken, passwordResetToken } from '../../db/schema/index.js';
+import { user, refreshToken, passwordResetToken, organization } from '../../db/schema/index.js';
+import { cache } from '../../shared/utils/cache.js';
 import { hashPassword, verifyPassword } from '../../shared/utils/password.js';
 import {
     generateAccessToken,
@@ -14,58 +15,16 @@ import { getEmailService } from '../../shared/services/email.service.js';
 import type {
     AuthResponse,
     LoginRequest,
-    RegisterAdminRequest,
     RegisterResponse, RegisterUserRequest
 } from "./auth.schema.js";
 
 export class AuthService {
-    static async registerAdmin(req: RegisterAdminRequest): Promise<RegisterResponse> {
-        const { email, password, firstName, lastName } = req;
-
-        // Vérifier que l'email n'existe pas déjà
-        const existing = await db
-            .select()
-            .from(user)
-            .where(eq(user.email, email))
-            .limit(1);
-
-        if (existing.length > 0) {
-            throw new Error('Cet email est déjà utilisé');
-        }
-
-        const passwordHash = await hashPassword(password);
-
-        const newUser = await db
-            .insert(user)
-            .values({
-                email,
-                passwordHash,
-                firstName,
-                lastName,
-                role: 'ADMIN',
-                organizationId: null,
-            })
-            .returning();
-
-        const createdUser = newUser[0];
-
-        return {
-            id: createdUser.id,
-            email: createdUser.email,
-            firstName: createdUser.firstName,
-            lastName: createdUser.lastName,
-            role: createdUser.role as 'ADMIN' | 'USER',
-            organizationId: createdUser.organizationId,
-        };
-    }
-
-    // Créer un nouvel USER rattaché à une organisation
+    // Inscription libre : crée l'organisation (PENDING) et son OWNER dans une même transaction
     static async registerUser(req: RegisterUserRequest): Promise<RegisterResponse> {
-        const { email, password, firstName, lastName, organizationId } = req;
+        const { email, password, firstName, lastName, organization: org } = req;
 
-        // Vérifier que l'email n'existe pas déjà
         const existing = await db
-            .select()
+            .select({ id: user.id })
             .from(user)
             .where(eq(user.email, email))
             .limit(1);
@@ -76,26 +35,40 @@ export class AuthService {
 
         const passwordHash = await hashPassword(password);
 
-        const newUser = await db
-            .insert(user)
-            .values({
-                email,
-                passwordHash,
-                firstName,
-                lastName,
-                role: 'USER',
-                organizationId,
-            })
-            .returning();
+        const createdUser = await db.transaction(async (tx) => {
+            const [newOrg] = await tx
+                .insert(organization)
+                .values({
+                    name: org.name,
+                    email: org.email,
+                    phone: org.phone,
+                    address: org.address,
+                })
+                .returning();
 
-        const createdUser = newUser[0];
+            const [newUser] = await tx
+                .insert(user)
+                .values({
+                    email,
+                    passwordHash,
+                    firstName,
+                    lastName,
+                    role: 'OWNER',
+                    organizationId: newOrg.id,
+                })
+                .returning();
+
+            return newUser;
+        });
+
+        cache.invalidate('/organizations');
 
         return {
             id: createdUser.id,
             email: createdUser.email,
             firstName: createdUser.firstName,
             lastName: createdUser.lastName,
-            role: createdUser.role as 'ADMIN' | 'USER',
+            role: createdUser.role,
             organizationId: createdUser.organizationId,
         };
     }
@@ -121,11 +94,15 @@ export class AuthService {
             throw new Error('Email ou mot de passe incorrect');
         }
 
+        if (!foundUser.isActive) {
+            throw new Error('Votre compte est désactivé');
+        }
+
         const refreshTokenValue = await this.createRefreshToken(foundUser.id);
         const accessToken = await generateAccessToken({
             userId: foundUser.id,
             email: foundUser.email,
-            role: foundUser.role as 'ADMIN' | 'USER',
+            role: foundUser.role,
             refreshTokenId: refreshTokenValue.id,
             organizationId: foundUser.organizationId || undefined,
         });
@@ -139,7 +116,7 @@ export class AuthService {
                 email: foundUser.email,
                 firstName: foundUser.firstName,
                 lastName: foundUser.lastName,
-                role: foundUser.role as 'ADMIN' | 'USER',
+                role: foundUser.role,
                 organizationId: foundUser.organizationId,
             },
         };
@@ -183,10 +160,14 @@ export class AuthService {
 
         const foundUser = users[0];
 
+        if (!foundUser.isActive) {
+            throw new Error('Votre compte est désactivé');
+        }
+
         const newAccessToken = await generateAccessToken({
             userId: foundUser.id,
             email: foundUser.email,
-            role: foundUser.role as 'ADMIN' | 'USER',
+            role: foundUser.role,
             refreshTokenId: payload.refreshTokenId,
             organizationId: foundUser.organizationId || undefined,
         });
@@ -199,7 +180,7 @@ export class AuthService {
                 email: foundUser.email,
                 firstName: foundUser.firstName,
                 lastName: foundUser.lastName,
-                role: foundUser.role as 'ADMIN' | 'USER',
+                role: foundUser.role,
                 organizationId: foundUser.organizationId,
             },
         };
@@ -277,6 +258,11 @@ export class AuthService {
 
         const foundUser = users[0];
 
+        // Un compte bloqué ne peut pas récupérer d'accès
+        if (!foundUser.isActive) {
+            return;
+        }
+
         // Invalider les anciens tokens de reset
         await db.delete(passwordResetToken).where(eq(passwordResetToken.userId, foundUser.id));
 
@@ -346,7 +332,7 @@ export class AuthService {
 
         const users = await db.select().from(user).where(eq(user.id, payload.userId)).limit(1);
 
-        if (users.length === 0 || users[0].email !== payload.email) {
+        if (users.length === 0 || users[0].email !== payload.email || !users[0].isActive) {
             throw new Error('Lien invalide ou expiré');
         }
 

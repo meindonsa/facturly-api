@@ -41,6 +41,17 @@ export class EmailService {
         return response.json();
     }
 
+    async sendInvitationEmail(email: string, organizationName: string, inviteLink: string): Promise<void> {
+        await this.send({
+            app: env.MAIL_APP,
+            to: email,
+            subject: `Invitation à rejoindre ${organizationName} sur Facturly`,
+            templateType: 'welcome',
+            text: `Vous avez été invité à rejoindre l'organisation ${organizationName} sur Facturly. Cliquez sur le lien ci-dessous pour choisir votre mot de passe (valable 72 heures).`,
+            link: inviteLink,
+        });
+    }
+
     async sendPasswordResetEmail(email: string, resetLink: string): Promise<void> {
         await this.send({
             app: env.MAIL_APP,

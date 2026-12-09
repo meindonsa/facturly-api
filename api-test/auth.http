@@ -19,17 +19,6 @@ Content-Type: application/json
   "organizationId": "{{orgId}}"
 }
 
-### REFISTER ADMIN
-POST {{base_path}}{{port}}/auth/register/admin
-Content-Type: application/json
-
-{
-  "email": "borisaxel1998@gmail.com",
-  "password": "Password@1",
-  "firstName": "Boris",
-  "lastName": "EBANETH"
-}
-
 ### REFRESH_TOKEN
 POST {{base_path}}{{port}}/auth/refresh
 Content-Type: application/json

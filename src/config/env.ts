@@ -19,6 +19,12 @@ const envSchema = z.object({
     MAIL_APP: z.string().default('techwatch'),
     ALLOWED_ORIGINS: z.string().optional(), // ✅ Ajouter (format : "https://domain1.com,https://domain2.com")
 
+    // Premier ADMIN créé au démarrage s'il n'en existe aucun
+    INITIAL_ADMIN_EMAIL: z.email().optional(),
+    INITIAL_ADMIN_PASSWORD: z.string().min(8, 'INITIAL_ADMIN_PASSWORD doit faire au moins 8 caractères').optional(),
+    INITIAL_ADMIN_FIRST_NAME: z.string().default('Admin'),
+    INITIAL_ADMIN_LAST_NAME: z.string().default('Facturly'),
+
     // Frontend pour lien reset
     FRONTEND_URL: z.url().optional(),
     BACKOFFICE_URL: z.url().optional(),

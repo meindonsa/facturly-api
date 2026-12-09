@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { authGuard } from '../../shared/middlewares/auth-guard.js';
+import { authGuard, isOrgMember } from '../../shared/middlewares/auth-guard.js';
 import { InvoiceService } from './invoice.service.js';
 import {createInvoiceSchema, listInvoicesQuerySchema, updateInvoiceSchema} from './invoice.schema.js';
 import { sendSuccess, sendError } from '../../shared/utils/response.js';
@@ -21,7 +21,7 @@ invoiceRoutes.post(
             const payload = c.req.valid('json');
 
             // Vérifier que l'user appartient à l'organisation (sauf si admin)
-            if (auth.role !== 'USER' || auth.organizationId !== payload.organizationId) {
+            if (!isOrgMember(auth.role) || auth.organizationId !== payload.organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
             }
 
@@ -57,7 +57,7 @@ invoiceRoutes.patch(
             }
 
             // Vérifier que l'user appartient à l'organisation (sauf si admin)
-            if (auth.role !== 'USER' || auth.organizationId !== inv[0].organizationId) {
+            if (!isOrgMember(auth.role) || auth.organizationId !== inv[0].organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette facture', 403);
             }
 
@@ -94,7 +94,7 @@ invoiceRoutes.patch(
             }
 
             // Vérifier que l'user appartient à l'organisation (sauf si admin)
-            if (auth.role !== 'USER' || auth.organizationId !== invoices[0].organizationId) {
+            if (!isOrgMember(auth.role) || auth.organizationId !== invoices[0].organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette facture', 403);
             }
 
@@ -130,7 +130,7 @@ invoiceRoutes.patch(
                 return sendError(c, 'NOT_FOUND', 'La facture n\'existe pas', 404);
             }
 
-            if (auth.role !== 'USER' || auth.organizationId !== invoices[0].organizationId) {
+            if (!isOrgMember(auth.role) || auth.organizationId !== invoices[0].organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette facture', 403);
             }
 
@@ -154,7 +154,7 @@ invoiceRoutes.get(
             const { page, limit, search, status, organizationId: filterOrgId } = c.req.valid('query');
 
             // Pour les USERs, forcer le filtre de leur organisation
-            const orgIdForFilter = auth.role === 'USER' ? auth.organizationId : null;
+            const orgIdForFilter = auth.role !== 'ADMIN' ? auth.organizationId : null;
 
             // Pour les ADMINs, utiliser l'orgId du query param s'il est fourni
             const adminOrgFilter = auth.role === 'ADMIN' ? filterOrgId : undefined;
@@ -206,7 +206,7 @@ invoiceRoutes.get(
             }
 
             // Vérifier que l'user appartient à l'organisation (sauf si admin)
-            if (auth.role === 'USER' && auth.organizationId !== inv.organizationId) {
+            if (auth.role !== 'ADMIN' && auth.organizationId !== inv.organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette facture', 403);
             }
 
@@ -242,7 +242,7 @@ invoiceRoutes.delete(
             }
 
             // Vérifier que l'user appartient à l'organisation (sauf si admin)
-            if (auth.role !== 'USER' || auth.organizationId !== invoices[0].organizationId) {
+            if (!isOrgMember(auth.role) || auth.organizationId !== invoices[0].organizationId) {
                 return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette facture', 403);
             }
 

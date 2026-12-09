@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { AuthService } from './auth.service.js';
 import {
-    registerAdminSchema,
     registerUserSchema,
     loginSchema,
     refreshTokenSchema,
@@ -13,22 +12,6 @@ import { sendSuccess, sendError } from '../../shared/utils/response.js';
 import {authGuard, type AuthPayload} from "../../shared/middlewares/auth-guard.js";
 
 const authRoutes = new Hono<{Variables: {auth: AuthPayload}}>();
-
-// POST /auth/register/admin - Créer un nouvel ADMIN
-authRoutes.post(
-    '/register/admin',
-    zValidator('json', registerAdminSchema),
-    async (c) => {
-        try {
-            const payload = c.req.valid('json');
-            const response = await AuthService.registerAdmin(payload);
-            return sendSuccess(c, response, 201);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de l\'inscription de l\'admin';
-            return sendError(c, 'REGISTER_ADMIN_FAILED', message, 406);
-        }
-    }
-);
 
 // POST /auth/register - Créer un nouvel USER
 authRoutes.post(

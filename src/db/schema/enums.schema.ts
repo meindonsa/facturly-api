@@ -1,7 +1,8 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 
-// ADMIN n'appartient à aucune organisation, USER appartient toujours à une organisation
-export const userRoleEnum = pgEnum('user_role', ['ADMIN', 'USER']);
+// ADMIN : administrateur de la plateforme, sans organisation.
+// OWNER : propriétaire d'une organisation. COLLABORATOR : membre simple d'une organisation.
+export const userRoleEnum = pgEnum('user_role', ['ADMIN', 'OWNER', 'COLLABORATOR']);
 
 // Tant qu'une organisation n'est pas ACTIVE, ses users ne peuvent rien faire
 export const organizationStatusEnum = pgEnum('organization_status', [

@@ -1,4 +1,5 @@
-import { eq, and, count, gt, lt } from 'drizzle-orm';
+import { cache } from '../../shared/utils/cache.js';
+import { eq, and, count, gt, lt, desc } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import {subscription, organization, user} from '../../db/schema/index.js';
 import type {
@@ -32,7 +33,7 @@ export class SubscriptionService {
         const foundUser = users[0];
 
         // Vérifier que l'utilisateur appartient à l'organisation (ou est un ADMIN)
-        if (foundUser.role === 'USER' && foundUser.organizationId !== organizationId) {
+        if (foundUser.role !== 'ADMIN' && foundUser.organizationId !== organizationId) {
             throw new Error('L\'utilisateur n\'appartient pas à cette organisation');
         }
 
@@ -54,6 +55,7 @@ export class SubscriptionService {
             })
             .returning();
 
+        cache.invalidate('/subscriptions');
         return this.getSubscriptionWithJoins(newSub[0].id);
     }
 
@@ -112,7 +114,8 @@ export class SubscriptionService {
                     gt(subscription.expiresAt, now)
                 )
             )
-            .orderBy(subscription.expiresAt)
+            // En cas de chevauchement, le plus récemment payé l'emporte
+            .orderBy(desc(subscription.paidAt), desc(subscription.createdAt))
             .limit(1);
 
         if (subs.length === 0) {

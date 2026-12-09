@@ -1,5 +1,6 @@
 import { Context, type Next } from 'hono';
 import { cache, generateCacheKey } from '../utils/cache.js';
+import { authenticate } from '../utils/authenticate.js';
 
 export const cachingMiddleware = async (c: Context, next: Next) => {
     // Seulement mettre en cache les GET
@@ -18,9 +19,24 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
         return;
     }
 
+    // Le cache ne sert que des requêtes authentifiées, et chaque utilisateur a ses propres entrées :
+    // une réponse n'est jamais servie à un autre compte, ni sans token valide.
+    if (!c.req.header('Authorization')) {
+        await next();
+        return;
+    }
+
+    const auth = await authenticate(c.req.header('Authorization'));
+    if (!auth.ok) {
+        // Laisser la route répondre (authGuard renverra l'erreur adaptée)
+        await next();
+        return;
+    }
+    c.set('auth', auth.payload);
+
     // Générer la clé de cache
     const queryParams = Object.fromEntries(new URL(c.req.url).searchParams);
-    const cacheKey = generateCacheKey(c.req.path, queryParams);
+    const cacheKey = `${generateCacheKey(c.req.path, queryParams)}#user:${auth.payload.userId}`;
 
     // Vérifier le cache
     const cachedData = cache.get(cacheKey);

@@ -1,8 +1,30 @@
-import { eq, and, ilike, or, count } from 'drizzle-orm';
+import { eq, and, ilike, or, count, isNull } from 'drizzle-orm';
 import { db } from '../../config/db.js';
-import { user, organization } from '../../db/schema/index.js';
+import { user, organization, refreshToken, passwordResetToken } from '../../db/schema/index.js';
 import { hashPassword } from '../../shared/utils/password.js';
-import type { CreateAdminRequest, UserResponse } from './user.schema.js';
+import { generateResetToken } from '../../shared/utils/jwt.js';
+import { getEmailService } from '../../shared/services/email.service.js';
+import { env } from '../../config/env.js';
+import type { AuthPayload, UserRole } from '../../shared/middlewares/auth-guard.js';
+import type { CreateAdminRequest, InviteCollaboratorRequest, UserResponse } from './user.schema.js';
+
+const INVITATION_VALIDITY_HOURS = 72;
+
+type ManagedUser = { id: string; role: UserRole; organizationId: string | null };
+
+/**
+ * Qui peut gérer (bloquer, débloquer, supprimer) qui :
+ * - l'ADMIN gère tout le monde, sauf lui-même ;
+ * - l'OWNER gère les COLLABORATOR de sa propre organisation ;
+ * - un COLLABORATOR ne gère personne.
+ */
+export const canManageUser = (actor: AuthPayload, target: ManagedUser): boolean => {
+    if (actor.userId === target.id) return false;
+    if (actor.role === 'ADMIN') return true;
+    return actor.role === 'OWNER'
+        && target.role === 'COLLABORATOR'
+        && target.organizationId === actor.organizationId;
+};
 
 export class UserService {
     // Créer un nouvel admin
@@ -41,7 +63,7 @@ export class UserService {
     static async listUsers(
         page: number,
         limit: number,
-        userRole: 'ADMIN' | 'USER',
+        userRole: UserRole,
         userOrgId: string | undefined,
         search?: string,
         roleFilter?: string,
@@ -50,7 +72,7 @@ export class UserService {
     ): Promise<{ data: UserResponse[]; total: number }> {
         const conditions: any[] = [];
 
-        if (userRole === 'USER') {
+        if (userRole !== 'ADMIN') {
             conditions.push(eq(user.organizationId, userOrgId!));
         }
         // Pour les ADMINs, si un filtre d'organisation est fourni, l'appliquer
@@ -106,25 +128,91 @@ export class UserService {
         };
     }
 
-    // Désactiver un utilisateur
-    static async deactivateUser(userId: string): Promise<UserResponse> {
+    // Récupérer un utilisateur (pour les contrôles de droits)
+    static async findManagedUser(userId: string): Promise<ManagedUser | null> {
         const users = await db
-            .select()
+            .select({ id: user.id, role: user.role, organizationId: user.organizationId })
             .from(user)
             .where(eq(user.id, userId))
             .limit(1);
+        return users[0] ?? null;
+    }
 
-        if (users.length === 0) {
-            throw new Error('L\'utilisateur n\'existe pas');
+    // Inviter un COLLABORATOR dans l'organisation de l'OWNER : le compte est créé
+    // sans mot de passe utilisable et un lien permet d'en choisir un (72 h)
+    static async inviteCollaborator(organizationId: string, req: InviteCollaboratorRequest): Promise<UserResponse> {
+        const { email, firstName, lastName } = req;
+
+        const orgs = await db.select().from(organization).where(eq(organization.id, organizationId)).limit(1);
+        if (orgs.length === 0) {
+            throw new Error('L\'organisation n\'existe pas');
         }
 
+        const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+        if (existing.length > 0) {
+            throw new Error('Cet email est déjà utilisé');
+        }
+
+        // Mot de passe aléatoire jamais communiqué : le collaborateur choisit le sien via le lien
+        const passwordHash = await hashPassword(crypto.randomUUID() + crypto.randomUUID());
+
+        const [created] = await db
+            .insert(user)
+            .values({ email, passwordHash, firstName, lastName, role: 'COLLABORATOR', organizationId })
+            .returning();
+
+        const inviteId = crypto.randomUUID();
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + INVITATION_VALIDITY_HOURS);
+
+        const inviteToken = await generateResetToken(
+            { userId: created.id, email: created.email, resetTokenId: inviteId, type: 'reset' },
+            `${INVITATION_VALIDITY_HOURS}h`
+        );
+
+        await db.insert(passwordResetToken).values({
+            id: inviteId,
+            userId: created.id,
+            tokenHash: await hashPassword(inviteToken),
+            expiresAt,
+        });
+
+        // Même écran que la réinitialisation : POST /auth/reset-password { token, password }
+        const inviteLink = `${env.FRONTEND_URL}/reset-password?token=${inviteToken}`;
+        const emailService = getEmailService();
+        if (!emailService) {
+            console.warn('Mail service not configured, invitation link generated but not sent:', inviteLink);
+        } else {
+            try {
+                await emailService.sendInvitationEmail(created.email, orgs[0].name, inviteLink);
+            } catch (e) {
+                console.error('Failed to send invitation email:', e);
+            }
+        }
+
+        return this.mapToResponse(created, orgs[0]);
+    }
+
+    // Bloquer ou débloquer un utilisateur
+    static async setUserActive(userId: string, isActive: boolean): Promise<UserResponse> {
         const updated = await db
             .update(user)
-            .set({ isActive: false, updatedAt: new Date() })
+            .set({ isActive, updatedAt: new Date() })
             .where(eq(user.id, userId))
             .returning();
 
-        // Récupérer l'organisation si c'est un USER
+        if (updated.length === 0) {
+            throw new Error('L\'utilisateur n\'existe pas');
+        }
+
+        if (!isActive) {
+            // Un utilisateur bloqué perd toutes ses sessions
+            await db
+                .update(refreshToken)
+                .set({ revokedAt: new Date() })
+                .where(and(eq(refreshToken.userId, userId), isNull(refreshToken.revokedAt)));
+        }
+
         if (updated[0].organizationId) {
             const orgs = await db
                 .select()
@@ -139,17 +227,10 @@ export class UserService {
 
     // Supprimer complètement un utilisateur
     static async deleteUser(userId: string): Promise<void> {
-        const users = await db
-            .select()
-            .from(user)
-            .where(eq(user.id, userId))
-            .limit(1);
-
-        if (users.length === 0) {
+        const deleted = await db.delete(user).where(eq(user.id, userId)).returning({ id: user.id });
+        if (deleted.length === 0) {
             throw new Error('L\'utilisateur n\'existe pas');
         }
-
-        await db.delete(user).where(eq(user.id, userId));
     }
 
     // Mapper une row vers une réponse typée

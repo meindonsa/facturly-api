@@ -10,7 +10,7 @@ Module system: ESM, TypeScript with `NodeNext` resolution — relative imports u
 - Build: `npm run build` (`tsc`)
 - Start (built): `npm run start`
 - Generate migration: `npm run db:generate`
-- Apply migration: `npm run db:migrate` reads `NEON_DATABASE_URL` (pooled, `sslmode=require`).
+- Apply migration: pending migrations are applied automatically at API startup (`src/db/migrate.ts`). `npm run db:migrate` still works manually and reads `NEON_DATABASE_URL` (pooled, `sslmode=require`).
 - No linter and no automated test suite configured. To validate a task: `npm run build`, then exercise the endpoint manually with the `.http` files in `api-test/` (REST Client format).
 
 ## Architecture

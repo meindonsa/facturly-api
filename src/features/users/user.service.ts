@@ -1,14 +1,12 @@
 import { eq, and, ilike, or, count, isNull } from 'drizzle-orm';
 import { db } from '../../config/db.js';
-import { user, organization, refreshToken, passwordResetToken } from '../../db/schema/index.js';
+import { user, organization, refreshToken } from '../../db/schema/index.js';
 import { hashPassword } from '../../shared/utils/password.js';
-import { generateResetToken } from '../../shared/utils/jwt.js';
+import { createPasswordSetupLink, unusablePasswordHash } from '../../shared/services/password-setup.service.js';
 import { getEmailService } from '../../shared/services/email.service.js';
 import { env } from '../../config/env.js';
 import type { AuthPayload, UserRole } from '../../shared/middlewares/auth-guard.js';
 import type { CreateAdminRequest, InviteCollaboratorRequest, UserResponse } from './user.schema.js';
-
-const INVITATION_VALIDITY_HOURS = 72;
 
 type ManagedUser = { id: string; role: UserRole; organizationId: string | null };
 
@@ -153,32 +151,13 @@ export class UserService {
             throw new Error('Cet email est déjà utilisé');
         }
 
-        // Mot de passe aléatoire jamais communiqué : le collaborateur choisit le sien via le lien
-        const passwordHash = await hashPassword(crypto.randomUUID() + crypto.randomUUID());
-
         const [created] = await db
             .insert(user)
-            .values({ email, passwordHash, firstName, lastName, role: 'COLLABORATOR', organizationId })
+            .values({ email, passwordHash: await unusablePasswordHash(), firstName, lastName, role: 'COLLABORATOR', organizationId })
             .returning();
 
-        const inviteId = crypto.randomUUID();
-        const expiresAt = new Date();
-        expiresAt.setHours(expiresAt.getHours() + INVITATION_VALIDITY_HOURS);
-
-        const inviteToken = await generateResetToken(
-            { userId: created.id, email: created.email, resetTokenId: inviteId, type: 'reset' },
-            `${INVITATION_VALIDITY_HOURS}h`
-        );
-
-        await db.insert(passwordResetToken).values({
-            id: inviteId,
-            userId: created.id,
-            tokenHash: await hashPassword(inviteToken),
-            expiresAt,
-        });
-
         // Même écran que la réinitialisation : POST /auth/reset-password { token, password }
-        const inviteLink = `${env.FRONTEND_URL}/reset-password?token=${inviteToken}`;
+        const inviteLink = await createPasswordSetupLink(created, env.FRONTEND_URL);
         const emailService = getEmailService();
         if (!emailService) {
             console.warn('Mail service not configured, invitation link generated but not sent:', inviteLink);

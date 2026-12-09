@@ -14,6 +14,7 @@ import {rateLimitMiddleware} from "./shared/middlewares/rate-limit-middleware.js
 import {cachingMiddleware} from "./shared/middlewares/caching-middleware.js";
 import cacheRoutes from "./features/cache/cache.routes.js";
 import {corsMiddleware} from "./shared/middlewares/cors-middleware.js";
+import {ensureInitialAdmin} from "./shared/services/bootstrap-admin.service.js";
 const app = new Hono()
 
 // Middlewares globaux
@@ -38,6 +39,8 @@ app.route('/cache', cacheRoutes);
 app.route('/invoices', invoiceRoutes);
 app.route('/subscriptions', subscriptionRoutes);
 app.route('/organizations', organizationRoutes);
+
+await ensureInitialAdmin();
 
 serve({
   fetch: app.fetch,

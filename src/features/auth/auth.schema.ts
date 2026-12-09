@@ -1,15 +1,5 @@
 import { z } from 'zod';
 
-// Register ADMIN : pas d'organisation
-export const registerAdminSchema = z.object({
-    email: z.email('Email invalide'),
-    password: z.string().min(8, 'Le mot de passe doit faire au moins 8 caractères'),
-    firstName: z.string().min(1, 'Le prénom est requis'),
-    lastName: z.string().min(1, 'Le nom est requis'),
-});
-
-export type RegisterAdminRequest = z.infer<typeof registerAdminSchema>;
-
 // Register USER : organisationId obligatoire
 export const registerUserSchema = z.object({
     email: z.email('Email invalide'),

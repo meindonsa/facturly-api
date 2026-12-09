@@ -14,51 +14,10 @@ import { getEmailService } from '../../shared/services/email.service.js';
 import type {
     AuthResponse,
     LoginRequest,
-    RegisterAdminRequest,
     RegisterResponse, RegisterUserRequest
 } from "./auth.schema.js";
 
 export class AuthService {
-    static async registerAdmin(req: RegisterAdminRequest): Promise<RegisterResponse> {
-        const { email, password, firstName, lastName } = req;
-
-        // Vérifier que l'email n'existe pas déjà
-        const existing = await db
-            .select()
-            .from(user)
-            .where(eq(user.email, email))
-            .limit(1);
-
-        if (existing.length > 0) {
-            throw new Error('Cet email est déjà utilisé');
-        }
-
-        const passwordHash = await hashPassword(password);
-
-        const newUser = await db
-            .insert(user)
-            .values({
-                email,
-                passwordHash,
-                firstName,
-                lastName,
-                role: 'ADMIN',
-                organizationId: null,
-            })
-            .returning();
-
-        const createdUser = newUser[0];
-
-        return {
-            id: createdUser.id,
-            email: createdUser.email,
-            firstName: createdUser.firstName,
-            lastName: createdUser.lastName,
-            role: createdUser.role as 'ADMIN' | 'USER',
-            organizationId: createdUser.organizationId,
-        };
-    }
-
     // Créer un nouvel USER rattaché à une organisation
     static async registerUser(req: RegisterUserRequest): Promise<RegisterResponse> {
         const { email, password, firstName, lastName, organizationId } = req;

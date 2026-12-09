@@ -7,7 +7,6 @@ URL: `http://localhost:3000`
 - Santé (/health) => `/health`
 - Auth : `/auth`
   - register: `/register` => POST
-  - register admin: `/register/admin` => POST
   - login: `/login` => POST
   - logout: `/logout` => POST
   - refresh => `/refresh` => POST

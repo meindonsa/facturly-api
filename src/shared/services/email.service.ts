@@ -41,6 +41,17 @@ export class EmailService {
         return response.json();
     }
 
+    async sendAdminSetupEmail(email: string, setupLink: string): Promise<void> {
+        await this.send({
+            app: env.MAIL_APP,
+            to: email,
+            subject: 'Votre compte administrateur Facturly',
+            templateType: 'welcome',
+            text: 'Votre compte administrateur Facturly a été créé. Cliquez sur le lien ci-dessous pour choisir votre mot de passe (valable 72 heures). Sans cette étape, vous ne pourrez pas accéder au backoffice.',
+            link: setupLink,
+        });
+    }
+
     async sendInvitationEmail(email: string, organizationName: string, inviteLink: string): Promise<void> {
         await this.send({
             app: env.MAIL_APP,

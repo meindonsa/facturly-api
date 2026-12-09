@@ -15,6 +15,7 @@ import {cachingMiddleware} from "./shared/middlewares/caching-middleware.js";
 import cacheRoutes from "./features/cache/cache.routes.js";
 import {corsMiddleware} from "./shared/middlewares/cors-middleware.js";
 import {ensureInitialAdmin} from "./shared/services/bootstrap-admin.service.js";
+import {runMigrations} from "./db/migrate.js";
 import {startCron, stopCron} from "./shared/services/cron.service.js";
 const app = new Hono()
 
@@ -41,6 +42,7 @@ app.route('/invoices', invoiceRoutes);
 app.route('/subscriptions', subscriptionRoutes);
 app.route('/organizations', organizationRoutes);
 
+await runMigrations();
 await ensureInitialAdmin();
 startCron();
 

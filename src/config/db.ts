@@ -8,6 +8,7 @@ const client = postgres(env.NEON_DATABASE_URL, {
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,
+    onnotice: () => {}, // ignorer les NOTICE Postgres (ex. « schema already exists » des migrations)
 });
 
 // Instance Drizzle typée avec notre schéma complet (users, organization, invoice, etc.)

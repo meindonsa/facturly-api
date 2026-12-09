@@ -151,8 +151,8 @@ organizationRoutes.get(
             if (auth.role !== "ADMIN") {
                 return sendError(c, 'FORBIDDEN', "Seuls les administrateurs peuvent effectuer cette action", 403);
             }
-            const { page, limit, search } = c.req.valid('query');
-            const { data, total } = await OrganizationService.listOrganizations(page, limit, search);
+            const { page, limit, search, status } = c.req.valid('query');
+            const { data, total } = await OrganizationService.listOrganizations(page, limit, search, status);
 
             const totalPages = Math.ceil(total / limit);
 
@@ -172,7 +172,7 @@ organizationRoutes.get(
     }
 );
 
-// DELETE /organizations/:id - Supprimer une organisation et tout son contenu (ADMIN)
+// DELETE /organizations/:id - Supprimer (logiquement) une organisation : statut DELETED (ADMIN)
 organizationRoutes.delete(
     '/:id',
     authGuard,

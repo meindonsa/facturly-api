@@ -26,7 +26,8 @@ export const listUsersQuerySchema = z.object({
     search: z.string().optional(), // Recherche par email, firstName ou lastName
     role: z.enum(['ADMIN', 'OWNER', 'COLLABORATOR']).optional(), // Filtrer par rôle
     organizationId: z.uuid().optional(), // Filtrer par organisation (admins only)
-    isActive: z.enum(['true', 'false']).transform(v => v === 'true').optional(), // Filtrer actifs/inactifs
+    isActive: z.enum(['true', 'false']).transform(v => v === 'true').optional(), // Filtrer actifs/bloqués
+    status: z.enum(['ACTIVE', 'BLOCKED', 'DELETED']).optional(), // DELETED : ADMIN uniquement (statistiques)
 });
 
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
@@ -43,7 +44,8 @@ export const userResponseSchema = z.object({
         id: z.uuid(),
         name: z.string(),
     }).nullable(), // null pour les ADMINs
-    isActive: z.boolean(),
+    isActive: z.boolean(), // status === 'ACTIVE'
+    status: z.enum(['ACTIVE', 'BLOCKED', 'DELETED']),
     createdAt: z.date(),
     updatedAt: z.date(),
 });

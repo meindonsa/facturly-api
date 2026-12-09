@@ -6,7 +6,7 @@ import {createInvoiceSchema, listInvoicesQuerySchema, updateInvoiceSchema} from 
 import { sendSuccess, sendError } from '../../shared/utils/response.js';
 import {db} from "../../config/db.js";
 import {invoice} from "../../db/schema/index.js";
-import {eq} from "drizzle-orm";
+import {and, eq, ne} from "drizzle-orm";
 
 const invoiceRoutes = new Hono<{ Variables: { auth: any } }>();
 
@@ -49,7 +49,7 @@ invoiceRoutes.patch(
             const inv = await db
                 .select()
                 .from(invoice)
-                .where(eq(invoice.id, invoiceId))
+                .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
                 .limit(1);
 
             if (inv.length === 0) {
@@ -86,7 +86,7 @@ invoiceRoutes.patch(
             const invoices = await db
                 .select()
                 .from(invoice)
-                .where(eq(invoice.id, invoiceId))
+                .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
                 .limit(1);
 
             if (invoices.length === 0) {
@@ -123,7 +123,7 @@ invoiceRoutes.patch(
             const invoices = await db
                 .select()
                 .from(invoice)
-                .where(eq(invoice.id, invoiceId))
+                .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
                 .limit(1);
 
             if (invoices.length === 0) {
@@ -234,7 +234,7 @@ invoiceRoutes.delete(
             const invoices = await db
                 .select()
                 .from(invoice)
-                .where(eq(invoice.id, invoiceId))
+                .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
                 .limit(1);
 
             if (invoices.length === 0) {

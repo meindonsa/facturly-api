@@ -1,4 +1,4 @@
-import {and, count, eq, ilike, inArray, or} from 'drizzle-orm';
+import {and, count, eq, ilike, inArray, ne, or} from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { invoice, invoiceItem, organization } from '../../db/schema/index.js';
 import { cache } from '../../shared/utils/cache.js';
@@ -101,7 +101,7 @@ export class InvoiceService {
         const invoices = await db
             .select()
             .from(invoice)
-            .where(eq(invoice.id, invoiceId))
+            .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
             .limit(1);
 
         if (invoices.length === 0) {
@@ -220,7 +220,7 @@ export class InvoiceService {
         const invoices = await db
             .select()
             .from(invoice)
-            .where(eq(invoice.id, invoiceId))
+            .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
             .limit(1);
 
         if (invoices.length === 0) {
@@ -266,7 +266,7 @@ export class InvoiceService {
         const invoices = await db
             .select()
             .from(invoice)
-            .where(eq(invoice.id, invoiceId))
+            .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
             .limit(1);
 
         if (invoices.length === 0) {
@@ -310,7 +310,7 @@ export class InvoiceService {
         const invoices = await db
             .select()
             .from(invoice)
-            .where(eq(invoice.id, invoiceId))
+            .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
             .limit(1);
 
         if (invoices.length === 0) {
@@ -334,7 +334,8 @@ export class InvoiceService {
         filterOrgId?: string // Pour les admins qui filtrent une org spécifique
     ): Promise<{ data: InvoiceResponse[]; total: number }> {
         // Construire les conditions WHERE
-        const conditions: any[] = [];
+        // Les factures supprimées ne sont jamais listées
+        const conditions: any[] = [ne(invoice.status, 'DELETED')];
 
         // Filtrer par organisation (sauf pour les admins sans restriction)
         if (organizationId) {
@@ -394,13 +395,13 @@ export class InvoiceService {
         return { data, total };
     }
 
-    // Supprimer une facture (seulement DRAFT ou CANCELLED)
+    // Supprimer (logiquement) une facture : seulement DRAFT ou CANCELLED
     static async deleteInvoice(invoiceId: string): Promise<void> {
         // Récupérer la facture
         const invoices = await db
             .select()
             .from(invoice)
-            .where(eq(invoice.id, invoiceId))
+            .where(and(eq(invoice.id, invoiceId), ne(invoice.status, 'DELETED')))
             .limit(1);
 
         if (invoices.length === 0) {
@@ -414,14 +415,10 @@ export class InvoiceService {
             throw new Error('Seules les factures en DRAFT ou CANCELLED peuvent être supprimées');
         }
 
-        // Supprimer d'abord les items (cascade via DB mais on le fait explicitement)
+        // Suppression logique : la facture et ses articles restent en base pour les statistiques
         await db
-            .delete(invoiceItem)
-            .where(eq(invoiceItem.invoiceId, invoiceId));
-
-        // Supprimer la facture
-        await db
-            .delete(invoice)
+            .update(invoice)
+            .set({ status: 'DELETED', updatedAt: new Date() })
             .where(eq(invoice.id, invoiceId));
         cache.invalidate('/invoices');
     }

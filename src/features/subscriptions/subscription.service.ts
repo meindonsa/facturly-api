@@ -15,7 +15,7 @@ export class SubscriptionService {
         // Vérifier que l'organisation existe
         const orgs = await db.select().from(organization).where(eq(organization.id, organizationId)).limit(1);
 
-        if (orgs.length === 0) {
+        if (orgs.length === 0 || orgs[0].status === 'DELETED') {
             throw new Error('L\'organisation n\'existe pas');
         }
 

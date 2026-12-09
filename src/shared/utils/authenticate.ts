@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../config/db.js';
-import { user, refreshToken } from '../../db/schema/index.js';
+import { user, refreshToken, organization } from '../../db/schema/index.js';
 import { verifyAccessToken } from './jwt.js';
 import type { AuthPayload } from '../middlewares/auth-guard.js';
 
@@ -30,19 +30,24 @@ export const authenticate = async (authHeader: string | undefined): Promise<Auth
             email: user.email,
             role: user.role,
             organizationId: user.organizationId,
-            isActive: user.isActive,
+            status: user.status,
+            organizationStatus: organization.status,
         })
         .from(user)
+        .leftJoin(organization, eq(user.organizationId, organization.id))
         .where(eq(user.id, payload.userId))
         .limit(1);
 
-    if (users.length === 0) {
+    if (users.length === 0 || users[0].status === 'DELETED') {
         return { ok: false, status: 401, code: 'INVALID_TOKEN', message: 'Token invalide ou expiré' };
     }
 
     const found = users[0];
-    if (!found.isActive) {
+    if (found.status === 'BLOCKED') {
         return { ok: false, status: 403, code: 'USER_DISABLED', message: 'Votre compte est désactivé' };
+    }
+    if (found.organizationStatus === 'DELETED') {
+        return { ok: false, status: 403, code: 'ORGANIZATION_DELETED', message: 'Votre organisation a été supprimée' };
     }
 
     const sessions = await db

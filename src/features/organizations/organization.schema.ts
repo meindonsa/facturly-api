@@ -38,7 +38,7 @@ export type UpdateOrganizationStatusRequest = z.infer<typeof updateOrganizationS
 export const organizationResponseSchema = z.object({
     id: z.uuid(),
     name: z.string(),
-    status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE']),
+    status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'DELETED']),
     email: z.email().nullable(),
     phone: z.string().nullable(),
     address: z.string().nullable(),
@@ -54,6 +54,7 @@ export const listOrganizationsQuerySchema = z.object({
     page: z.coerce.number().default(1).pipe(z.number().int().positive()),
     limit: z.coerce.number().default(10).pipe(z.number().int().positive().max(100)),
     search: z.string().optional(),
+    status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'DELETED']).optional(), // DELETED pour les statistiques
 });
 
 export type ListOrganizationsQuery = z.infer<typeof listOrganizationsQuerySchema>;

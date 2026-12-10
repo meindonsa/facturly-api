@@ -72,20 +72,24 @@ export class RateLimiter {
 // Instances prédéfinies avec différentes limites
 export const rateLimiters = {
     // Auth : limite stricte (5 par minute)
+    // Chaque limite a son propre compteur (préfixe de clé) : les requêtes ordinaires ne consomment pas la limite des connexions
     auth: new RateLimiter({
         windowMs: 60000, // 1 minute
         maxRequests: 5,
+        keyGenerator: (id) => `auth:${id}`,
     }),
 
     // API générale : 60 par minute
     api: new RateLimiter({
         windowMs: 60000,
         maxRequests: 60,
+        keyGenerator: (id) => `api:${id}`,
     }),
 
     // Endpoints spécifiques : 100 par 15 minutes
     specific: new RateLimiter({
         windowMs: 15 * 60000,
         maxRequests: 100,
+        keyGenerator: (id) => `specific:${id}`,
     }),
 };

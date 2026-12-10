@@ -41,11 +41,11 @@ Content-Type: application/json
 }
 
 ### CONFIGURER L'APP AUTHENTICATOR (QR CODE)
-POST {{base_path}}{{port}}/me/mfa/authenticator/setup
+POST {{base_path}}{{port}}/me/mfa/totp/setup
 Authorization: Bearer {{access_token}}
 
 ### CONFIRMER L'APP AUTHENTICATOR
-POST {{base_path}}{{port}}/me/mfa/authenticator/confirm
+POST {{base_path}}{{port}}/me/mfa/totp/confirm
 Authorization: Bearer {{access_token}}
 Content-Type: application/json
 
@@ -54,5 +54,5 @@ Content-Type: application/json
 }
 
 ### RETIRER L'APP AUTHENTICATOR
-DELETE {{base_path}}{{port}}/me/mfa/authenticator
+DELETE {{base_path}}{{port}}/me/mfa/totp
 Authorization: Bearer {{access_token}}

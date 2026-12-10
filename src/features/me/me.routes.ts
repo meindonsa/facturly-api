@@ -108,8 +108,9 @@ meRoutes.patch('/mfa', zValidator('json', updateMyMfaSchema), async (c) => {
     }
 });
 
-// POST /me/mfa/authenticator/setup - Nouveau secret TOTP et QR code à scanner
-meRoutes.post('/mfa/authenticator/setup', async (c) => {
+// Pas de « /auth » dans ces chemins : le rate limiter le compterait comme une connexion
+// POST /me/mfa/totp/setup - Nouveau secret TOTP et QR code à scanner
+meRoutes.post('/mfa/totp/setup', async (c) => {
     try {
         return sendSuccess(c, await MeMfaService.startAuthenticatorSetup(c.get('auth').userId), 200);
     } catch (error) {
@@ -118,8 +119,8 @@ meRoutes.post('/mfa/authenticator/setup', async (c) => {
     }
 });
 
-// POST /me/mfa/authenticator/confirm - Valider un premier code : l'App Authenticator devient ma méthode
-meRoutes.post('/mfa/authenticator/confirm', zValidator('json', confirmAuthenticatorSchema), async (c) => {
+// POST /me/mfa/totp/confirm - Valider un premier code : l'App Authenticator devient ma méthode
+meRoutes.post('/mfa/totp/confirm', zValidator('json', confirmAuthenticatorSchema), async (c) => {
     try {
         const { code } = c.req.valid('json');
         return sendSuccess(c, await MeMfaService.confirmAuthenticator(c.get('auth').userId, code), 200);
@@ -129,8 +130,8 @@ meRoutes.post('/mfa/authenticator/confirm', zValidator('json', confirmAuthentica
     }
 });
 
-// DELETE /me/mfa/authenticator - Retirer l'App Authenticator
-meRoutes.delete('/mfa/authenticator', async (c) => {
+// DELETE /me/mfa/totp - Retirer l'App Authenticator
+meRoutes.delete('/mfa/totp', async (c) => {
     try {
         return sendSuccess(c, await MeMfaService.removeAuthenticator(c.get('auth').userId), 200);
     } catch (error) {

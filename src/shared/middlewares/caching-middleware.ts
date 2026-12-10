@@ -10,8 +10,9 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
     }
 
     // Profil et sessions de l'utilisateur connecté : toujours lus en base (modifiables à tout moment)
-    // Idem pour les paramètres de la plateforme (maintenance, MFA)
-    if (c.req.path === '/me' || c.req.path.startsWith('/me/') || c.req.path.startsWith('/settings')) {
+    // Idem pour les paramètres de la plateforme (maintenance, MFA) et les statistiques du tableau de bord
+    // (les actions à traiter doivent refléter une activation ou un blocage fait juste avant)
+    if (c.req.path === '/me' || c.req.path.startsWith('/me/') || c.req.path.startsWith('/settings') || c.req.path.startsWith('/stats')) {
         await next();
         return;
     }

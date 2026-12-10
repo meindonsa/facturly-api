@@ -1,0 +1,11 @@
+### Indicateurs du tableau de bord (ADMIN)
+GET {{base_path}}{{port}}/stats?tz=Africa/Libreville
+Authorization: Bearer {{access_token}}
+
+### Chiffre d'affaires de toutes les organisations, année en cours
+GET {{base_path}}{{port}}/stats/revenue?tz=Africa/Libreville
+Authorization: Bearer {{access_token}}
+
+### Chiffre d'affaires d'une organisation pour une année
+GET {{base_path}}{{port}}/stats/revenue?tz=Africa/Libreville&year=2025&organizationId={{orgId}}
+Authorization: Bearer {{access_token}}

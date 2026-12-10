@@ -15,4 +15,4 @@ URL: `http://localhost:3000`
 - Invoices (CRUD + paiement + annulation)
 - Subscriptions (create, active, list)
 - Logs (list avec filtres)
-- Cache (stats, invalidate)
+- Cache (stats, invalidate)- Stats (tableau de bord admin : `/stats`, chiffre d'affaires : `/stats/revenue`)

@@ -10,6 +10,7 @@ import subscriptionRoutes from "./features/subscriptions/subscription.routes.js"
 import userRoutes from "./features/users/user.routes.js";
 import logRoutes from "./features/logs/log.routes.js";
 import settingsRoutes from "./features/settings/settings.routes.js";
+import statsRoutes from "./features/stats/stats.routes.js";
 import {maintenanceMiddleware} from "./shared/middlewares/maintenance-middleware.js";
 import {loggingMiddleware} from "./shared/middlewares/logging-middleware.js";
 import {errorHandler} from "./shared/middlewares/error-handler.js";
@@ -47,6 +48,7 @@ app.route('/invoices', invoiceRoutes);
 app.route('/subscriptions', subscriptionRoutes);
 app.route('/organizations', organizationRoutes);
 app.route('/settings', settingsRoutes);
+app.route('/stats', statsRoutes);
 
 await runMigrations();
 await ensureInitialAdmin();

@@ -7,6 +7,23 @@ Content-Type: application/json
   "password": "Password@1"
 }
 
+### LOGIN : 2E ÉTAPE MFA (si la réponse contient mfaRequired)
+POST {{base_path}}{{port}}/auth/mfa/verify
+Content-Type: application/json
+
+{
+  "challengeId": "{{challengeId}}",
+  "code": "123456"
+}
+
+### LOGIN : RENVOYER LE CODE EMAIL
+POST {{base_path}}{{port}}/auth/mfa/resend
+Content-Type: application/json
+
+{
+  "challengeId": "{{challengeId}}"
+}
+
 ### REFISTER USER
 POST {{base_path}}{{port}}/auth/register
 Content-Type: application/json

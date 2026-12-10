@@ -1,0 +1,58 @@
+### PARAMÈTRES PUBLICS (sans token : maintenance)
+GET {{base_path}}{{port}}/settings/public
+
+### PARAMÈTRES (ADMIN)
+GET {{base_path}}{{port}}/settings
+Authorization: Bearer {{access_token}}
+
+### ACTIVER LA MAINTENANCE WEBAPP
+PATCH {{base_path}}{{port}}/settings
+Authorization: Bearer {{access_token}}
+Content-Type: application/json
+
+{
+  "maintenance": { "webapp": true }
+}
+
+### ACTIVER LA MFA GLOBALE (EMAIL + APP AUTHENTICATOR, EMAIL PAR DÉFAUT)
+PATCH {{base_path}}{{port}}/settings
+Authorization: Bearer {{access_token}}
+Content-Type: application/json
+
+{
+  "mfa": { "enabled": true, "methods": { "EMAIL": true, "AUTHENTICATOR": true }, "defaultMethod": "EMAIL" }
+}
+
+### REQUÊTE DE LA WEBAPP PENDANT LA MAINTENANCE (503 MAINTENANCE)
+GET {{base_path}}{{port}}/health
+X-Client-App: webapp
+
+### MA MFA
+GET {{base_path}}{{port}}/me/mfa
+Authorization: Bearer {{access_token}}
+
+### CHOISIR MA MÉTHODE (null = par défaut)
+PATCH {{base_path}}{{port}}/me/mfa
+Authorization: Bearer {{access_token}}
+Content-Type: application/json
+
+{
+  "method": "EMAIL"
+}
+
+### CONFIGURER L'APP AUTHENTICATOR (QR CODE)
+POST {{base_path}}{{port}}/me/mfa/authenticator/setup
+Authorization: Bearer {{access_token}}
+
+### CONFIRMER L'APP AUTHENTICATOR
+POST {{base_path}}{{port}}/me/mfa/authenticator/confirm
+Authorization: Bearer {{access_token}}
+Content-Type: application/json
+
+{
+  "code": "123456"
+}
+
+### RETIRER L'APP AUTHENTICATOR
+DELETE {{base_path}}{{port}}/me/mfa/authenticator
+Authorization: Bearer {{access_token}}

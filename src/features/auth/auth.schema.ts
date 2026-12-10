@@ -68,3 +68,22 @@ export const resetPasswordSchema = z.object({
 });
 
 export type ResetPasswordRequest = z.infer<typeof resetPasswordSchema>;
+// Connexion en deux étapes : réponse quand la MFA est active
+export type MfaRequiredResponse = {
+    mfaRequired: true;
+    challengeId: string;
+    method: 'EMAIL' | 'AUTHENTICATOR';
+    // Email partiellement masqué (méthode EMAIL)
+    emailHint?: string;
+    expiresAt: Date;
+};
+
+export const verifyMfaSchema = z.object({
+    challengeId: z.uuid('Identifiant de vérification invalide'),
+    code: z.string().regex(/^\d{6}$/, 'Le code doit contenir 6 chiffres'),
+});
+export type VerifyMfaRequest = z.infer<typeof verifyMfaSchema>;
+
+export const resendMfaSchema = z.object({
+    challengeId: z.uuid('Identifiant de vérification invalide'),
+});

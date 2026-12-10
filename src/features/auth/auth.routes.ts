@@ -7,7 +7,10 @@ import {
     refreshTokenSchema,
     forgotPasswordSchema,
     resetPasswordSchema,
+    verifyMfaSchema,
+    resendMfaSchema,
 } from './auth.schema.js';
+import { MfaService } from './mfa.service.js';
 import { sendSuccess, sendError } from '../../shared/utils/response.js';
 import {authGuard, type AuthPayload} from "../../shared/middlewares/auth-guard.js";
 
@@ -45,6 +48,36 @@ authRoutes.post(
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Erreur lors de la connexion';
             return sendError(c, 'LOGIN_FAILED', message, 406);
+        }
+    }
+);
+
+// POST /auth/mfa/verify - Deuxième étape de la connexion (code à 6 chiffres)
+authRoutes.post(
+    '/mfa/verify',
+    zValidator('json', verifyMfaSchema),
+    async (c) => {
+        try {
+            const { challengeId, code } = c.req.valid('json');
+            return sendSuccess(c, await AuthService.verifyMfa(challengeId, code), 200);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Erreur lors de la vérification';
+            return sendError(c, 'MFA_VERIFY_FAILED', message, 406);
+        }
+    }
+);
+
+// POST /auth/mfa/resend - Renvoyer le code par email
+authRoutes.post(
+    '/mfa/resend',
+    zValidator('json', resendMfaSchema),
+    async (c) => {
+        try {
+            const { challengeId } = c.req.valid('json');
+            return sendSuccess(c, await MfaService.resend(challengeId), 200);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Erreur lors du renvoi du code';
+            return sendError(c, 'MFA_RESEND_FAILED', message, 406);
         }
     }
 );

@@ -39,3 +39,13 @@ export type SessionResponse = {
     expiresAt: Date;
     current: boolean; // session de la requête en cours
 };
+
+// Choisir sa méthode MFA (null = méthode par défaut de la plateforme)
+export const updateMyMfaSchema = z.object({
+    method: z.enum(['EMAIL', 'AUTHENTICATOR'], { message: 'Méthode MFA invalide' }).nullable(),
+});
+export type UpdateMyMfaRequest = z.infer<typeof updateMyMfaSchema>;
+
+export const confirmAuthenticatorSchema = z.object({
+    code: z.string().regex(/^\d{6}$/, 'Le code doit contenir 6 chiffres'),
+});

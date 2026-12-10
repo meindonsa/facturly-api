@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import {env} from "./config/env.js";
 import {closeDb} from "./config/db.js";
 import authRoutes from "./features/auth/auth.routes.js";
+import meRoutes from './features/me/me.routes.js';
 import organizationRoutes from "./features/organizations/organization.routes.js";
 import invoiceRoutes from "./features/invoices/invoice.routes.js";
 import subscriptionRoutes from "./features/subscriptions/subscription.routes.js";
@@ -36,6 +37,7 @@ app.get('/', (c) => {
 
 app.route('/logs', logRoutes);
 app.route('/auth', authRoutes);
+app.route('/me', meRoutes);
 app.route('/users', userRoutes);
 app.route('/cache', cacheRoutes);
 app.route('/invoices', invoiceRoutes);

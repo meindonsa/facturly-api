@@ -14,7 +14,7 @@ Module system: ESM, TypeScript with `NodeNext` resolution — relative imports u
 - No linter and no automated test suite configured. To validate a task: `npm run build`, then exercise the endpoint manually with the `.http` files in `api-test/` (REST Client format).
 
 ## Architecture
-Feature-sliced under `src/features/`: `auth`, `organizations`, `users`, `invoices`, `subscriptions`, `logs`, `cache`.
+Feature-sliced under `src/features/`: `auth`, `organizations`, `users`, `invoices`, `subscriptions`, `logs`, `cache`, `settings`, `me`, `stats`.
 Each feature typically has: `*.routes.ts`, `*.service.ts`, `*.schema.ts`.
 - `src/config/`: env loading, db client
 - `src/db/schema/`: Drizzle schema definitions

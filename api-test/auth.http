@@ -34,31 +34,31 @@ Authorization: Bearer {{access_token}}
 ### ---------- Mon compte (/me) ----------
 
 ### Mon profil
-GET {{baseUrl}}/me
-Authorization: Bearer {{accessToken}}
+GET {{base_path}}{{port}}/me
+Authorization: Bearer {{access_token}}
 
 ### Modifier prénom et nom (l'email ne change pas)
-PATCH {{baseUrl}}/me
-Authorization: Bearer {{accessToken}}
+PATCH {{base_path}}{{port}}/me
+Authorization: Bearer {{access_token}}
 Content-Type: application/json
 
 { "firstName": "Jean", "lastName": "Mba" }
 
 ### Changer mon mot de passe (ferme les autres sessions)
-PATCH {{baseUrl}}/me/password
-Authorization: Bearer {{accessToken}}
+PATCH {{base_path}}{{port}}/me/password
+Authorization: Bearer {{access_token}}
 Content-Type: application/json
 
 { "currentPassword": "Password1!", "newPassword": "NewPassword1!" }
 
 ### Mes sessions ouvertes
-GET {{baseUrl}}/me/sessions
-Authorization: Bearer {{accessToken}}
+GET {{base_path}}{{port}}/me/sessions
+Authorization: Bearer {{access_token}}
 
 ### Déconnecter un appareil
-DELETE {{baseUrl}}/me/sessions/{{sessionId}}
-Authorization: Bearer {{accessToken}}
+DELETE {{base_path}}{{port}}/me/sessions/<id-de-session>
+Authorization: Bearer {{access_token}}
 
 ### Déconnecter tous les autres appareils
-DELETE {{baseUrl}}/me/sessions
-Authorization: Bearer {{accessToken}}
+DELETE {{base_path}}{{port}}/me/sessions
+Authorization: Bearer {{access_token}}

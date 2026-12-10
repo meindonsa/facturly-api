@@ -18,6 +18,9 @@ import type {
     RegisterResponse, RegisterUserRequest
 } from "./auth.schema.js";
 
+// Appareil à l'origine d'une connexion
+export type SessionClient = { userAgent?: string; ipAddress?: string };
+
 export class AuthService {
     // Refuse la connexion d'un compte non actif ou d'un membre d'une organisation supprimée
     private static async assertCanSignIn(found: { status: string; organizationId: string | null }): Promise<void> {
@@ -94,7 +97,7 @@ export class AuthService {
     }
 
     // Connexion utilisateur (login)
-    static async login(req: LoginRequest): Promise<AuthResponse> {
+    static async login(req: LoginRequest, client: SessionClient = {}): Promise<AuthResponse> {
         const { email, password } = req;
 
         const users = await db
@@ -120,7 +123,7 @@ export class AuthService {
 
         await this.assertCanSignIn(foundUser);
 
-        const refreshTokenValue = await this.createRefreshToken(foundUser.id);
+        const refreshTokenValue = await this.createRefreshToken(foundUser.id, client);
         const accessToken = await generateAccessToken({
             userId: foundUser.id,
             email: foundUser.email,
@@ -206,7 +209,8 @@ export class AuthService {
         };
     }
 
-    private static async createRefreshToken(userId: string): Promise<{ id: string; jwt: string }> {
+    // Une session par connexion : l'appareil (user-agent) et l'IP servent à la lister dans le profil
+    private static async createRefreshToken(userId: string, client: SessionClient = {}): Promise<{ id: string; jwt: string }> {
         const tokenId = crypto.randomUUID();
         const expiresAt = new Date();
         expiresAt.setDate(expiresAt.getDate() + 30);
@@ -223,6 +227,8 @@ export class AuthService {
             userId,
             tokenHash,
             expiresAt,
+            userAgent: client.userAgent?.slice(0, 500) ?? null,
+            ipAddress: client.ipAddress?.slice(0, 45) ?? null,
         });
 
         return { id: tokenId, jwt: refreshTokenValue };

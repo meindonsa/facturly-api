@@ -9,6 +9,12 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
         return;
     }
 
+    // Profil et sessions de l'utilisateur connecté : toujours lus en base (modifiables à tout moment)
+    if (c.req.path === '/me' || c.req.path.startsWith('/me/')) {
+        await next();
+        return;
+    }
+
     // Permettre de bypass le cache avec un header ou query param
     const bypassCache =
         c.req.header('X-Bypass-Cache') === 'true' ||

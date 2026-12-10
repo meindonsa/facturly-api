@@ -36,7 +36,11 @@ authRoutes.post(
     async (c) => {
         try {
             const payload = c.req.valid('json');
-            const response = await AuthService.login(payload);
+            const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+            const response = await AuthService.login(payload, {
+                userAgent: c.req.header('user-agent'),
+                ipAddress: forwarded || c.req.header('cf-connecting-ip'),
+            });
             return sendSuccess(c, response, 200);
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Erreur lors de la connexion';

@@ -25,3 +25,5 @@ export const userStatusEnum = pgEnum('user_status', ['ACTIVE', 'BLOCKED', 'DELET
 
 // Niveau de sévérité pour la table de logs
 export const logLevelEnum = pgEnum('log_level', ['INFO', 'WARNING', 'ERROR', 'CRITICAL']);
+// Méthodes de MFA : code envoyé par email ou application TOTP (App Authenticator)
+export const mfaMethodEnum = pgEnum('mfa_method', ['EMAIL', 'AUTHENTICATOR']);

@@ -10,7 +10,8 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
     }
 
     // Profil et sessions de l'utilisateur connecté : toujours lus en base (modifiables à tout moment)
-    if (c.req.path === '/me' || c.req.path.startsWith('/me/')) {
+    // Idem pour les paramètres de la plateforme (maintenance, MFA)
+    if (c.req.path === '/me' || c.req.path.startsWith('/me/') || c.req.path.startsWith('/settings')) {
         await next();
         return;
     }

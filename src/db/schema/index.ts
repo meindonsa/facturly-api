@@ -6,4 +6,5 @@ export * from './password-reset-token.schema.js';
 export * from './subscription.schema.js';
 export * from './invoice.schema.js';
 export * from './invoice-item.schema.js';
-export * from './log.schema.js';
+export * from './log.schema.js';export * from './platform-setting.schema.js';
+export * from './mfa-challenge.schema.js';

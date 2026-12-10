@@ -71,6 +71,13 @@
       "when": 1796841602946,
       "tag": "0009_drop_user_is_active",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796940890592,
+      "tag": "0010_platform_settings_mfa",
+      "breakpoints": true
     }
   ]
 }

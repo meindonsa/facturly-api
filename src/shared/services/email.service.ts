@@ -74,6 +74,17 @@ export class EmailService {
         });
     }
 
+    async sendMfaCodeEmail(email: string, code: string): Promise<void> {
+        await this.send({
+            app: env.MAIL_APP,
+            to: email,
+            subject: `${code} est votre code de connexion Facturly`,
+            templateType: 'otp',
+            text: 'Saisissez ce code pour terminer votre connexion. Il est valable 10 minutes. Si vous n\'êtes pas à l\'origine de cette connexion, changez votre mot de passe.',
+            value: code,
+        });
+    }
+
     async sendPasswordResetEmail(email: string, resetLink: string): Promise<void> {
         await this.send({
             app: env.MAIL_APP,

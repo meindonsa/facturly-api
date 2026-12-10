@@ -12,8 +12,10 @@ import {
 } from '../../shared/utils/jwt.js';
 import { env } from '../../config/env.js';
 import { getEmailService } from '../../shared/services/email.service.js';
+import { MfaService } from './mfa.service.js';
 import type {
     AuthResponse,
+    MfaRequiredResponse,
     LoginRequest,
     RegisterResponse, RegisterUserRequest
 } from "./auth.schema.js";
@@ -96,8 +98,8 @@ export class AuthService {
         };
     }
 
-    // Connexion utilisateur (login)
-    static async login(req: LoginRequest, client: SessionClient = {}): Promise<AuthResponse> {
+    // Connexion utilisateur (login). Si la MFA globale est active, renvoie d'abord une vérification à valider.
+    static async login(req: LoginRequest, client: SessionClient = {}): Promise<AuthResponse | MfaRequiredResponse> {
         const { email, password } = req;
 
         const users = await db
@@ -123,6 +125,20 @@ export class AuthService {
 
         await this.assertCanSignIn(foundUser);
 
+        const challenge = await MfaService.startIfRequired(foundUser, client);
+        if (challenge) return challenge;
+
+        return this.openSession(foundUser, client);
+    }
+
+    // Deuxième étape de la connexion : code email ou App Authenticator
+    static async verifyMfa(challengeId: string, code: string): Promise<AuthResponse> {
+        const { user: foundUser, client } = await MfaService.verify(challengeId, code);
+        await this.assertCanSignIn(foundUser);
+        return this.openSession(foundUser, client);
+    }
+
+    private static async openSession(foundUser: typeof user.$inferSelect, client: SessionClient): Promise<AuthResponse> {
         const refreshTokenValue = await this.createRefreshToken(foundUser.id, client);
         const accessToken = await generateAccessToken({
             userId: foundUser.id,
@@ -131,7 +147,6 @@ export class AuthService {
             refreshTokenId: refreshTokenValue.id,
             organizationId: foundUser.organizationId || undefined,
         });
-
 
         return {
             accessToken,

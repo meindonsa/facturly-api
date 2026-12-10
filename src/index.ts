@@ -9,6 +9,8 @@ import invoiceRoutes from "./features/invoices/invoice.routes.js";
 import subscriptionRoutes from "./features/subscriptions/subscription.routes.js";
 import userRoutes from "./features/users/user.routes.js";
 import logRoutes from "./features/logs/log.routes.js";
+import settingsRoutes from "./features/settings/settings.routes.js";
+import {maintenanceMiddleware} from "./shared/middlewares/maintenance-middleware.js";
 import {loggingMiddleware} from "./shared/middlewares/logging-middleware.js";
 import {errorHandler} from "./shared/middlewares/error-handler.js";
 import {rateLimitMiddleware} from "./shared/middlewares/rate-limit-middleware.js";
@@ -24,6 +26,7 @@ const app = new Hono()
 app.use('*', corsMiddleware);
 app.use('*', errorHandler)
 app.use('*', rateLimitMiddleware);
+app.use('*', maintenanceMiddleware);
 app.use('*', cachingMiddleware);
 app.use('*', loggingMiddleware);
 
@@ -43,6 +46,7 @@ app.route('/cache', cacheRoutes);
 app.route('/invoices', invoiceRoutes);
 app.route('/subscriptions', subscriptionRoutes);
 app.route('/organizations', organizationRoutes);
+app.route('/settings', settingsRoutes);
 
 await runMigrations();
 await ensureInitialAdmin();

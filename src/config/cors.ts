@@ -32,6 +32,7 @@ export const corsConfig = {
         'Content-Type',
         'Authorization',
         'X-Requested-With',
+        'X-Client-App',
         'X-Bypass-Cache',
     ],
 

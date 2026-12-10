@@ -3,7 +3,8 @@ import { rateLimiters } from '../utils/rate-limiter.js';
 import { sendError } from '../utils/response.js';
 
 function getLimiterForRoute(path: string) {
-    if (path.includes('/auth')) return rateLimiters.auth;
+    // Routes de connexion uniquement (pas /me/mfa/authenticator ni un autre chemin qui contiendrait « /auth »)
+    if (path === '/auth' || path.startsWith('/auth/')) return rateLimiters.auth;
     return rateLimiters.api;
 }
 

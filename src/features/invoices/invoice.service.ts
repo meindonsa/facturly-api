@@ -1,4 +1,4 @@
-import {and, count, eq, ilike, inArray, ne, or} from 'drizzle-orm';
+import {and, count, desc, eq, ilike, inArray, ne, or} from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { invoice, invoiceItem, organization } from '../../db/schema/index.js';
 import { cache } from '../../shared/utils/cache.js';
@@ -378,7 +378,7 @@ export class InvoiceService {
             .select()
             .from(invoice)
             .where(whereCondition)
-            .orderBy(invoice.createdAt) // Ordre par date de création
+            .orderBy(desc(invoice.createdAt), desc(invoice.number)) // Plus récentes d'abord
             .limit(limit)
             .offset(offset);
 

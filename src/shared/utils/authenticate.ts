@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { user, refreshToken, organization } from '../../db/schema/index.js';
 import { verifyAccessToken } from './jwt.js';
+import { authCache } from './auth-cache.js';
 import type { AuthPayload } from '../middlewares/auth-guard.js';
 
 export type AuthResult =
@@ -13,6 +14,8 @@ export type AuthResult =
  * Vérifie la signature du JWT, puis en base : l'utilisateur existe, il est actif,
  * et la session (refresh token) liée au token n'a pas été révoquée.
  * Le rôle et l'organisation renvoyés viennent de la base, pas du token.
+ * Le résultat est gardé en mémoire (auth-cache.ts) : tant que rien ne change, une requête
+ * authentifiée ne touche pas la base.
  */
 export const authenticate = async (authHeader: string | undefined): Promise<AuthResult> => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -24,6 +27,12 @@ export const authenticate = async (authHeader: string | undefined): Promise<Auth
         return { ok: false, status: 401, code: 'INVALID_TOKEN', message: 'Token invalide ou expiré' };
     }
 
+    const cached = authCache.get(payload.refreshTokenId);
+    if (cached && cached.userId === payload.userId) {
+        return { ok: true, payload: cached };
+    }
+
+    const readStartedAt = authCache.generation();
     const users = await db
         .select({
             id: user.id,
@@ -60,14 +69,13 @@ export const authenticate = async (authHeader: string | undefined): Promise<Auth
         return { ok: false, status: 401, code: 'INVALID_TOKEN', message: 'Session expirée ou révoquée' };
     }
 
-    return {
-        ok: true,
-        payload: {
-            userId: found.id,
-            email: found.email,
-            role: found.role,
-            refreshTokenId: payload.refreshTokenId,
-            organizationId: found.organizationId ?? undefined,
-        },
+    const authPayload: AuthPayload = {
+        userId: found.id,
+        email: found.email,
+        role: found.role,
+        refreshTokenId: payload.refreshTokenId,
+        organizationId: found.organizationId ?? undefined,
     };
+    authCache.set(authPayload, readStartedAt);
+    return { ok: true, payload: authPayload };
 };

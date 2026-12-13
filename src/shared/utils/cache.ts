@@ -34,6 +34,10 @@ export class CacheManager {
             return null;
         }
 
+        // LRU : la Map garde l'ordre d'insertion, on replace l'entrée lue en dernière position
+        this.store.delete(key);
+        this.store.set(key, entry);
+
         return entry.data as T;
     }
 
@@ -41,12 +45,13 @@ export class CacheManager {
      * Stocker une valeur dans le cache
      */
     set<T>(key: string, data: T, ttl?: number): void {
-        // Nettoyer si dépassement de taille
+        // Une clé déjà présente est réinsérée en dernière position (la plus récente)
+        this.store.delete(key);
+
+        // Plein : retirer l'entrée utilisée le moins récemment (la première de la Map)
         if (this.store.size >= this.config.maxSize) {
-            const firstKey = this.store.keys().next().value;
-            if (firstKey !== undefined) { // ✅ Vérifier avant de supprimer
-                this.store.delete(firstKey);
-            }
+            const leastRecent = this.store.keys().next().value;
+            if (leastRecent !== undefined) this.store.delete(leastRecent);
         }
 
         this.store.set(key, {
@@ -70,6 +75,22 @@ export class CacheManager {
             if (key.includes(pattern)) {
                 this.store.delete(key);
             }
+        }
+    }
+
+    /**
+     * Supprimer une clé exacte
+     */
+    delete(key: string): void {
+        this.store.delete(key);
+    }
+
+    /**
+     * Supprimer les entrées dont la valeur vérifie le prédicat
+     */
+    deleteWhere<T>(predicate: (data: T) => boolean): void {
+        for (const [key, entry] of this.store) {
+            if (predicate(entry.data as T)) this.store.delete(key);
         }
     }
 

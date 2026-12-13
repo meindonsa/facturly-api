@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../config/db.js';
+import { authCache } from '../../shared/utils/auth-cache.js';
 import { user, refreshToken, passwordResetToken, organization } from '../../db/schema/index.js';
 import { cache } from '../../shared/utils/cache.js';
 import { hashPassword, verifyPassword } from '../../shared/utils/password.js';
@@ -270,6 +271,7 @@ export class AuthService {
             .update(refreshToken)
             .set({ revokedAt: new Date() })
             .where(eq(refreshToken.id, payload.refreshTokenId));
+        authCache.invalidateSession(payload.refreshTokenId);
     }
 
     static async logoutByRefreshTokenId(refreshTokenId: string): Promise<void> {
@@ -287,6 +289,7 @@ export class AuthService {
             .update(refreshToken)
             .set({ revokedAt: new Date() })
             .where(eq(refreshToken.id, refreshTokenId));
+        authCache.invalidateSession(refreshTokenId);
     }
 
     // Demande de réinitialisation — toujours 200 pour ne pas révéler l'existence de l'email (techwatch)
@@ -385,5 +388,6 @@ export class AuthService {
 
         // Forcer reconnexion : révoquer tous les refresh tokens de l'utilisateur
         await db.update(refreshToken).set({ revokedAt: new Date() }).where(eq(refreshToken.userId, payload.userId));
+        authCache.invalidateUser(payload.userId);
     }
 }

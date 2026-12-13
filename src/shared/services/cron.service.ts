@@ -2,6 +2,7 @@ import { and, eq, exists, gt, notExists, sql } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { organization, subscription } from '../../db/schema/index.js';
 import { cache } from '../utils/cache.js';
+import { authCache } from '../utils/auth-cache.js';
 
 const CRON_INTERVAL = Number(process.env.CRON_INTERVAL_MS ?? 60 * 60 * 1000); // 1 h par défaut
 
@@ -33,6 +34,7 @@ export async function deactivateExpiredOrganizations(): Promise<number> {
         .returning({ id: organization.id, name: organization.name });
 
     if (updated.length > 0) {
+        for (const { id } of updated) authCache.invalidateOrganization(id);
         cache.invalidate('/organizations');
         cache.invalidate('/subscriptions');
         console.log(`[cron] ${updated.length} organisation(s) désactivée(s) (abonnement expiré) : ${updated.map((o) => o.name).join(', ')}`);

@@ -5,9 +5,9 @@ import type { MfaMethod, PlatformSettings, UpdateSettingsRequest } from './setti
 
 type Row = typeof platformSetting.$inferSelect;
 
-// Les paramètres sont lus à chaque requête (maintenance, connexion) : gardés en mémoire 60 s.
+// Les paramètres sont lus à chaque requête (maintenance, connexion) : gardés en mémoire 5 min.
 // update() remplace aussitôt la valeur en mémoire : une modification du backoffice s'applique tout de suite.
-const TTL_MS = 60_000;
+const TTL_MS = 5 * 60_000;
 let cached: { value: PlatformSettings; at: number } | null = null;
 
 const toSettings = (row: Row): PlatformSettings => ({

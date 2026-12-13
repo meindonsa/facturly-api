@@ -2,7 +2,7 @@ import { Context, type Next } from 'hono';
 import { cache, generateCacheKey } from '../utils/cache.js';
 import { authenticate } from '../utils/authenticate.js';
 
-const STATS_TTL_MS = 60_000;
+const STATS_TTL_MS = 5 * 60_000;
 
 export const cachingMiddleware = async (c: Context, next: Next) => {
     // Seulement mettre en cache les GET. Une écriture réussie vide le cache de sa ressource
@@ -73,7 +73,7 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
 
         // Mettre en cache seulement les réponses 200 avec succès
         if (status === 200 && data?.success === true) {
-            // Statistiques : 60 s au plus (échéances calculées sur l'heure courante, journaux d'erreurs) ;
+            // Statistiques : 5 min au plus (échéances calculées sur l'heure courante, journaux d'erreurs) ;
             // vidées à chaque écriture réussie, donc une activation ou un blocage s'y voit tout de suite
             cache.set(cacheKey, data, c.req.path.startsWith('/stats') ? STATS_TTL_MS : undefined);
             c.header('X-Cache', 'MISS');

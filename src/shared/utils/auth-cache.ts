@@ -7,11 +7,11 @@ import type { AuthPayload } from '../middlewares/auth-guard.js';
  *
  * Seules les authentifications réussies sont gardées. Toute écriture qui change l'accès
  * d'un utilisateur vide ses entrées tout de suite (voir les appels à authCache.invalidate*) ;
- * la durée de vie de 60 s n'est qu'un filet de sécurité (ex. modification manuelle de la base).
+ * la durée de vie de 5 min n'est qu'un filet de sécurité (ex. modification manuelle de la base).
  *
  * En mémoire : valable tant que l'API tourne sur une seule instance.
  */
-const TTL_MS = 60_000;
+const TTL_MS = 5 * 60_000;
 const store = new CacheManager({ ttl: TTL_MS, maxSize: 5000 });
 
 // Incrémenté à chaque invalidation. Une lecture en base commencée avant une invalidation

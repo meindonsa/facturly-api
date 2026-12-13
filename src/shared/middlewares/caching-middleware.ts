@@ -2,6 +2,8 @@ import { Context, type Next } from 'hono';
 import { cache, generateCacheKey } from '../utils/cache.js';
 import { authenticate } from '../utils/authenticate.js';
 
+const STATS_TTL_MS = 60_000;
+
 export const cachingMiddleware = async (c: Context, next: Next) => {
     // Seulement mettre en cache les GET. Une écriture réussie vide le cache de sa ressource
     // (ex. POST /invoices, PATCH /invoices/paid/:id → toutes les entrées GET:/invoices…),
@@ -9,14 +11,17 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
     if (c.req.method !== 'GET') {
         await next();
         const resource = c.req.path.split('/')[1];
-        if (resource && c.res.status < 400) cache.invalidate(`GET:/${resource}`);
+        if (resource && c.res.status < 400) {
+            cache.invalidate(`GET:/${resource}`);
+            // Les statistiques agrègent toutes les ressources (et les connexions) : toute écriture les vide
+            cache.invalidate('GET:/stats');
+        }
         return;
     }
 
     // Profil et sessions de l'utilisateur connecté : toujours lus en base (modifiables à tout moment)
-    // Idem pour les paramètres de la plateforme (maintenance, MFA) et les statistiques du tableau de bord
-    // (les actions à traiter doivent refléter une activation ou un blocage fait juste avant)
-    if (c.req.path === '/me' || c.req.path.startsWith('/me/') || c.req.path.startsWith('/settings') || c.req.path.startsWith('/stats')) {
+    // Idem pour les paramètres de la plateforme (maintenance, MFA)
+    if (c.req.path === '/me' || c.req.path.startsWith('/me/') || c.req.path.startsWith('/settings')) {
         await next();
         return;
     }
@@ -68,7 +73,9 @@ export const cachingMiddleware = async (c: Context, next: Next) => {
 
         // Mettre en cache seulement les réponses 200 avec succès
         if (status === 200 && data?.success === true) {
-            cache.set(cacheKey, data);
+            // Statistiques : 60 s au plus (échéances calculées sur l'heure courante, journaux d'erreurs) ;
+            // vidées à chaque écriture réussie, donc une activation ou un blocage s'y voit tout de suite
+            cache.set(cacheKey, data, c.req.path.startsWith('/stats') ? STATS_TTL_MS : undefined);
             c.header('X-Cache', 'MISS');
         } else if (status !== 200) {
             c.header('X-Cache', 'BYPASS'); // Ne pas cacher les erreurs

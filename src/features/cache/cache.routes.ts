@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { authGuard } from '../../shared/middlewares/auth-guard.js';
 import { cache } from '../../shared/utils/cache.js';
+import { authCache } from '../../shared/utils/auth-cache.js';
 import { sendSuccess, sendError } from '../../shared/utils/response.js';
 
 const cacheRoutes = new Hono<{ Variables: { auth: any } }>();
@@ -16,7 +17,7 @@ cacheRoutes.get(
             return sendError(c, 'FORBIDDEN', 'Seuls les administrateurs peuvent accéder aux stats du cache', 403);
         }
 
-        const stats = cache.getStats();
+        const stats = { ...cache.getStats(), auth: authCache.stats() };
         return sendSuccess(c, stats, 200);
     }
 );
@@ -33,6 +34,7 @@ cacheRoutes.delete(
         }
 
         cache.invalidate();
+        authCache.clear();
         return sendSuccess(c, { message: 'Cache invalidé' }, 200);
     }
 );

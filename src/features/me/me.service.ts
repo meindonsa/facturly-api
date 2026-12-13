@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import { db } from '../../config/db.js';
+import { authCache } from '../../shared/utils/auth-cache.js';
 import { organization, refreshToken, user } from '../../db/schema/index.js';
 import { hashPassword, verifyPassword } from '../../shared/utils/password.js';
 import type { ChangePasswordRequest, MeResponse, SessionResponse, UpdateMeRequest } from './me.schema.js';
@@ -99,6 +100,7 @@ export class MeService {
             .set({ revokedAt: new Date() })
             .where(and(eq(refreshToken.id, sessionId), eq(refreshToken.userId, userId), isNull(refreshToken.revokedAt)))
             .returning({ id: refreshToken.id });
+        authCache.invalidateSession(sessionId);
         return updated.length > 0;
     }
 
@@ -115,6 +117,7 @@ export class MeService {
                 ),
             )
             .returning({ id: refreshToken.id });
+        for (const { id } of updated) authCache.invalidateSession(id);
         return updated.length;
     }
 }

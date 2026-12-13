@@ -1,5 +1,6 @@
 import { eq, or, ilike, count, and, ne } from 'drizzle-orm';
 import { db, } from '../../config/db.js';
+import { authCache } from '../../shared/utils/auth-cache.js';
 import { organization, user } from '../../db/schema/index.js';
 import { env } from '../../config/env.js';
 import { getEmailService } from '../../shared/services/email.service.js';
@@ -86,6 +87,7 @@ export class OrganizationService {
         if (updated.length === 0) {
             throw new Error('L\'organisation n\'existe pas');
         }
+        authCache.invalidateOrganization(orgId);
         cache.invalidate('/organizations');
         cache.invalidate('/users');
         cache.invalidate('/invoices');
@@ -150,6 +152,7 @@ export class OrganizationService {
             throw new Error('L\'organisation n\'existe pas');
         }
 
+        authCache.invalidateOrganization(orgId);
         cache.invalidate('/organizations');
         cache.invalidate('/subscriptions');
         return this.mapToResponse(updated[0]);

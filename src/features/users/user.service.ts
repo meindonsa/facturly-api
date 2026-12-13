@@ -1,5 +1,6 @@
 import { eq, and, ilike, or, count, isNull, ne } from 'drizzle-orm';
 import { db } from '../../config/db.js';
+import { authCache } from '../../shared/utils/auth-cache.js';
 import { user, organization, refreshToken } from '../../db/schema/index.js';
 import { createPasswordSetupLink, unusablePasswordHash } from '../../shared/services/password-setup.service.js';
 import { getEmailService } from '../../shared/services/email.service.js';
@@ -202,6 +203,8 @@ export class UserService {
         if (updated.length === 0) {
             throw new Error('L\'utilisateur n\'existe pas');
         }
+
+        authCache.invalidateUser(userId);
 
         if (status !== 'ACTIVE') {
             // Un utilisateur bloqué ou supprimé perd toutes ses sessions

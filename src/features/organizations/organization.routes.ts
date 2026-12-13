@@ -9,6 +9,11 @@ import {
     updateOrganizationStatusSchema,
 } from './organization.schema.js';
 import { sendSuccess, sendError } from '../../shared/utils/response.js';
+import { bodyLimit } from 'hono/body-limit';
+import { randomUUID } from 'node:crypto';
+import { detectImage, storage } from '../../shared/utils/storage.js';
+
+const LOGO_MAX_BYTES = 1024 * 1024; // 1 Mo
 
 const organizationRoutes = new Hono<{ Variables: { auth: any } }>();
 
@@ -115,6 +120,73 @@ organizationRoutes.patch(
         }
     }
 );
+
+// POST /organizations/:id/logo - Envoyer un logo (multipart, champ « file » : PNG, JPG ou WebP, 1 Mo max). OWNER uniquement
+organizationRoutes.post(
+    '/:id/logo',
+    authGuard,
+    bodyLimit({
+        maxSize: LOGO_MAX_BYTES + 64 * 1024, // marge pour l'enveloppe multipart
+        onError: (c) => sendError(c, 'FILE_TOO_LARGE', 'Le logo ne doit pas dépasser 1 Mo', 413),
+    }),
+    async (c) => {
+        try {
+            const auth = c.get('auth');
+            const orgId = c.req.param('id');
+            if (auth.role !== 'OWNER' || auth.organizationId !== orgId) {
+                return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
+            }
+            if (!storage.isConfigured()) {
+                return sendError(c, 'STORAGE_NOT_CONFIGURED', 'L\'envoi de logo n\'est pas encore disponible', 503);
+            }
+
+            const body = await c.req.parseBody();
+            const file = body['file'];
+            if (!(file instanceof File)) {
+                return sendError(c, 'FILE_REQUIRED', 'Choisissez une image', 400);
+            }
+            if (file.size > LOGO_MAX_BYTES) {
+                return sendError(c, 'FILE_TOO_LARGE', 'Le logo ne doit pas dépasser 1 Mo', 413);
+            }
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const type = detectImage(bytes);
+            if (!type) {
+                return sendError(c, 'INVALID_IMAGE', 'Format non accepté : utilisez une image PNG, JPG ou WebP', 400);
+            }
+
+            const current = await OrganizationService.getOrganization(orgId);
+            if (!current) return sendError(c, 'NOT_FOUND', 'L\'organisation n\'existe pas', 404);
+
+            const url = await storage.put(`logos/${orgId}/${randomUUID()}.${type.ext}`, bytes, type.mime);
+            const org = await OrganizationService.updateOrganizationLogo(orgId, url);
+            // L'ancien fichier n'est plus référencé : on le supprime (sans bloquer en cas d'échec)
+            await storage.removeByUrl(current.logoUrl).catch((e) => console.error('Suppression de l\'ancien logo :', e));
+            return sendSuccess(c, org, 200);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Erreur lors de l\'envoi du logo';
+            return sendError(c, 'UPLOAD_LOGO_FAILED', message, 400);
+        }
+    }
+);
+
+// DELETE /organizations/:id/logo - Retirer le logo. OWNER uniquement
+organizationRoutes.delete('/:id/logo', authGuard, async (c) => {
+    try {
+        const auth = c.get('auth');
+        const orgId = c.req.param('id');
+        if (!orgId || auth.role !== 'OWNER' || auth.organizationId !== orgId) {
+            return sendError(c, 'FORBIDDEN', 'Vous n\'avez pas accès à cette organisation', 403);
+        }
+        const current = await OrganizationService.getOrganization(orgId);
+        if (!current) return sendError(c, 'NOT_FOUND', 'L\'organisation n\'existe pas', 404);
+        const org = await OrganizationService.updateOrganizationLogo(orgId, null);
+        await storage.removeByUrl(current.logoUrl).catch((e) => console.error('Suppression du logo :', e));
+        return sendSuccess(c, org, 200);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Erreur lors de la suppression du logo';
+        return sendError(c, 'DELETE_LOGO_FAILED', message, 400);
+    }
+});
 
 // PATCH /organizations/:id/logo - Mettre à jour le logo (URL)
 organizationRoutes.patch(

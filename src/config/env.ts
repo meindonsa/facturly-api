@@ -28,6 +28,14 @@ const envSchema = z.object({
     FRONTEND_URL: z.url().optional(),
     BACKOFFICE_URL: z.url().optional(),
 
+    // Stockage des logos : Cloudflare R2 (compatible S3). Sans ces variables, l'envoi de logo est désactivé
+    R2_ACCOUNT_ID: z.string().optional(),
+    R2_ACCESS_KEY_ID: z.string().optional(),
+    R2_SECRET_ACCESS_KEY: z.string().optional(),
+    R2_BUCKET: z.string().optional(),
+    R2_PUBLIC_URL: z.url().optional(), // domaine public du compartiment, sans / final
+    R2_ENDPOINT: z.url().optional(), // pour les tests locaux uniquement (par défaut : https://<compte>.r2.cloudflarestorage.com)
+
     // Mail Service (notisend) — optionnel en dev/test
     MAIL_SERVICE_URL: z.url().optional(),
     MAIL_API_KEY: z.string().optional(),

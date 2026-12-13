@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { SettingsService } from '../settings/settings.service.js';
-import type { RevenueQuery } from './stats.schema.js';
+import type { OrganizationStatsQuery, RevenueQuery } from './stats.schema.js';
 
 type Row = Record<string, unknown>;
 
@@ -173,6 +173,67 @@ export class StatsService {
             top: top.map((r) => ({ organizationId: String(r.organization_id), name: String(r.name), total: num(r.total) })),
             years: [...new Set([num(current_year), ...years.map((r) => num(r.y))])].sort((a, b) => b - a),
             organizations: organizations.map((r) => ({ id: String(r.id), name: String(r.name), status: String(r.status) })),
+        };
+    }
+
+    // Accueil de la webapp : chiffres de l'organisation de l'utilisateur (jamais ceux d'une autre)
+    static async organization(organizationId: string, { tz, year: requestedYear }: OrganizationStatsQuery) {
+        const [{ current_year, current_month }] = await rows<{ current_year: number; current_month: number }>(
+            sql`SELECT EXTRACT(YEAR FROM now() AT TIME ZONE ${tz})::int AS current_year,
+                       EXTRACT(MONTH FROM now() AT TIME ZONE ${tz})::int AS current_month`
+        );
+        const year = requestedYear ?? num(current_year);
+        const paidDate = sql`(COALESCE(paid_at, issue_date) AT TIME ZONE ${tz})`;
+        const monthStart = sql`date_trunc('month', now() AT TIME ZONE ${tz})`;
+
+        const [monthly, statusRows, thisMonth, years] = await Promise.all([
+            rows(sql`SELECT EXTRACT(YEAR FROM ${paidDate})::int AS y, EXTRACT(MONTH FROM ${paidDate})::int AS m,
+                            SUM(total_amount) AS total, COUNT(*) AS count
+                     FROM invoice WHERE organization_id = ${organizationId} AND status = 'PAID'
+                       AND EXTRACT(YEAR FROM ${paidDate}) IN (${year}, ${year - 1})
+                     GROUP BY 1, 2`),
+            // Les factures supprimées restent en base pour les statistiques de la plateforme, pas ici
+            rows(sql`SELECT status, COUNT(*) AS count, COALESCE(SUM(total_amount), 0) AS total
+                     FROM invoice WHERE organization_id = ${organizationId} AND status <> 'DELETED' GROUP BY status`),
+            rows(sql`SELECT
+                        COUNT(*) FILTER (WHERE (created_at AT TIME ZONE ${tz}) >= ${monthStart} AND status <> 'DELETED') AS created,
+                        COUNT(*) FILTER (WHERE status = 'PAID' AND ${paidDate} >= ${monthStart}) AS paid_count,
+                        COALESCE(SUM(total_amount) FILTER (WHERE status = 'PAID' AND ${paidDate} >= ${monthStart}), 0) AS paid_total,
+                        COALESCE(SUM(total_amount) FILTER (WHERE status = 'PAID' AND ${paidDate} >= ${monthStart} - interval '1 month'
+                                                                AND ${paidDate} < ${monthStart}), 0) AS previous_paid_total
+                     FROM invoice WHERE organization_id = ${organizationId}`),
+            rows(sql`SELECT DISTINCT EXTRACT(YEAR FROM ${paidDate})::int AS y FROM invoice
+                     WHERE organization_id = ${organizationId} AND status = 'PAID'`),
+        ]);
+
+        const months = Array<number>(12).fill(0);
+        const previousYearMonths = Array<number>(12).fill(0);
+        for (const r of monthly) {
+            (num(r.y) === year ? months : previousYearMonths)[num(r.m) - 1] = num(r.total);
+        }
+        const byStatus = (status: string) => statusRows.find((r) => r.status === status);
+        const m = thisMonth[0] ?? {};
+
+        return {
+            year,
+            currentYear: num(current_year),
+            currentMonth: num(current_month),
+            years: [...new Set([num(current_year), ...years.map((r) => num(r.y))])].sort((a, b) => b - a),
+            months,
+            previousYearMonths,
+            total: months.reduce((a, b) => a + b, 0),
+            previousTotal: previousYearMonths.reduce((a, b) => a + b, 0),
+            invoices: {
+                draft: { count: num(byStatus('DRAFT')?.count), total: num(byStatus('DRAFT')?.total) },
+                paid: { count: num(byStatus('PAID')?.count), total: num(byStatus('PAID')?.total) },
+                cancelled: { count: num(byStatus('CANCELLED')?.count), total: num(byStatus('CANCELLED')?.total) },
+            },
+            month: {
+                created: num(m.created),
+                paidCount: num(m.paid_count),
+                paidTotal: num(m.paid_total),
+                previousPaidTotal: num(m.previous_paid_total),
+            },
         };
     }
 }

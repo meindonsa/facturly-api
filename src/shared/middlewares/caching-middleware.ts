@@ -3,9 +3,13 @@ import { cache, generateCacheKey } from '../utils/cache.js';
 import { authenticate } from '../utils/authenticate.js';
 
 export const cachingMiddleware = async (c: Context, next: Next) => {
-    // Seulement mettre en cache les GET
+    // Seulement mettre en cache les GET. Une écriture réussie vide le cache de sa ressource
+    // (ex. POST /invoices, PATCH /invoices/paid/:id → toutes les entrées GET:/invoices…),
+    // pour tous les utilisateurs : un collaborateur doit voir tout de suite la facture créée par un autre.
     if (c.req.method !== 'GET') {
         await next();
+        const resource = c.req.path.split('/')[1];
+        if (resource && c.res.status < 400) cache.invalidate(`GET:/${resource}`);
         return;
     }
 

@@ -26,5 +26,12 @@ export const revenueQuerySchema = z.object({
     organizationId: z.uuid({ message: 'organizationId doit être un UUID' }).optional(),
 });
 
+// Tableau de bord de la webapp : statistiques de sa propre organisation (OWNER, COLLABORATOR)
+export const organizationStatsQuerySchema = z.object({
+    tz: timeZoneSchema,
+    year: z.coerce.number().int().min(2000).max(2100).optional(),
+});
+
+export type OrganizationStatsQuery = z.infer<typeof organizationStatsQuerySchema>;
 export type StatsQuery = z.infer<typeof statsQuerySchema>;
 export type RevenueQuery = z.infer<typeof revenueQuerySchema>;

@@ -37,6 +37,7 @@ export async function deactivateExpiredOrganizations(): Promise<number> {
         for (const { id } of updated) authCache.invalidateOrganization(id);
         cache.invalidate('/organizations');
         cache.invalidate('/subscriptions');
+        cache.invalidate('GET:/stats');
         console.log(`[cron] ${updated.length} organisation(s) désactivée(s) (abonnement expiré) : ${updated.map((o) => o.name).join(', ')}`);
     }
 

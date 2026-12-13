@@ -155,8 +155,8 @@ export class OrganizationService {
         return this.mapToResponse(updated[0]);
     }
 
-    // Mettre à jour le logo (stocké en URL, le fichier est uploadé ailleurs)
-    static async updateOrganizationLogo(orgId: string, logoUrl: string): Promise<OrganizationResponse> {
+    // Mettre à jour le logo : adresse publique du fichier dans R2 (null pour le retirer)
+    static async updateOrganizationLogo(orgId: string, logoUrl: string | null): Promise<OrganizationResponse> {
         const updated = await db
             .update(organization)
             .set({ logoUrl, updatedAt: new Date() })

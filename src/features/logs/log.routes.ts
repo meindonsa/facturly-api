@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { authGuard } from '../../shared/middlewares/auth-guard.js';
 import { LogService } from './log.service.js';
 import { listLogsQuerySchema } from './log.schema.js';
-import { sendSuccess, sendError } from '../../shared/utils/response.js';
+import { sendSuccess, sendError, sendCaughtError } from '../../shared/utils/response.js';
 
 const logRoutes = new Hono<{ Variables: { auth: any } }>();
 
@@ -44,8 +44,7 @@ logRoutes.get(
                 },
             }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
-            return sendError(c, 'LIST_LOGS_FAILED', message, 400);
+            return sendCaughtError(c, error, 'LIST_LOGS_FAILED', 'Erreur lors de la récupération', 400);
         }
     }
 );

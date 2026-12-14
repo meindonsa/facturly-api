@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { consume, rateLimiters } from '../../shared/utils/rate-limiter.js';
 import { db } from '../../config/db.js';
 import { mfaChallenge, user } from '../../db/schema/index.js';
 import { hashPassword, verifyPassword } from '../../shared/utils/password.js';
@@ -107,14 +108,22 @@ export class MfaService {
         const u = users[0];
         if (!u) throw new Error('Vérification expirée. Reconnectez-vous.');
 
+        // L'essai est compté AVANT de vérifier le code, en une seule requête : des requêtes envoyées
+        // en même temps ne peuvent pas toutes passer sous la limite des 5 essais
+        const counted = await db
+            .update(mfaChallenge)
+            .set({ attempts: sql`${mfaChallenge.attempts} + 1` })
+            .where(and(eq(mfaChallenge.id, ch.id), isNull(mfaChallenge.consumedAt), lt(mfaChallenge.attempts, MAX_ATTEMPTS)))
+            .returning({ attempts: mfaChallenge.attempts });
+        if (counted.length === 0) throw new Error('Trop d\'essais. Reconnectez-vous.');
+        const attempts = counted[0].attempts;
+
         const valid =
             ch.method === 'EMAIL'
                 ? !!ch.codeHash && (await verifyPassword(code, ch.codeHash))
                 : !!u.totpSecret && (await verifyTotp(u.totpSecret, code));
 
         if (!valid) {
-            const attempts = ch.attempts + 1;
-            await db.update(mfaChallenge).set({ attempts }).where(eq(mfaChallenge.id, ch.id));
             const left = MAX_ATTEMPTS - attempts;
             throw new Error(
                 left > 0
@@ -141,6 +150,8 @@ export class MfaService {
     static async resend(challengeId: string): Promise<{ expiresAt: Date }> {
         const ch = await this.loadOpenChallenge(challengeId);
         if (ch.method !== 'EMAIL') throw new Error('Le code vient de votre App Authenticator.');
+        // 3 renvois au plus par vérification (évite d'inonder une boîte mail)
+        consume(rateLimiters.mfaResend, ch.id);
         const users = await db.select({ email: user.email }).from(user).where(eq(user.id, ch.userId)).limit(1);
         if (!users[0]) throw new Error('Vérification expirée. Reconnectez-vous.');
 

@@ -37,6 +37,7 @@ export const generateAccessToken = async (payload: AccessTokenPayload): Promise<
 export const generateRefreshToken = async (payload: RefreshTokenPayload): Promise<string> => {
     return new SignJWT(payload)
         .setProtectedHeader({ alg: 'HS256' })
+        .setJti(crypto.randomUUID()) // chaque rotation donne un token différent, même dans la même seconde
         .setIssuedAt()
         .setExpirationTime(env.JWT_REFRESH_EXPIRES_IN)
         .sign(refreshKey);
@@ -44,7 +45,7 @@ export const generateRefreshToken = async (payload: RefreshTokenPayload): Promis
 
 export const verifyAccessToken = async (token: string): Promise<AccessTokenPayload | null> => {
     try {
-        const verified = await jwtVerify(token, accessKey);
+        const verified = await jwtVerify(token, accessKey, { algorithms: ['HS256'] });
         return verified.payload as AccessTokenPayload;
     } catch {
         return null;
@@ -53,7 +54,7 @@ export const verifyAccessToken = async (token: string): Promise<AccessTokenPaylo
 
 export const verifyRefreshToken = async (token: string): Promise<RefreshTokenPayload | null> => {
     try {
-        const verified = await jwtVerify(token, refreshKey);
+        const verified = await jwtVerify(token, refreshKey, { algorithms: ['HS256'] });
         return verified.payload as RefreshTokenPayload;
     } catch {
         return null;
@@ -70,7 +71,7 @@ export const generateResetToken = async (payload: ResetTokenPayload, expiresIn: 
 
 export const verifyResetToken = async (token: string): Promise<ResetTokenPayload | null> => {
     try {
-        const verified = await jwtVerify(token, resetKey);
+        const verified = await jwtVerify(token, resetKey, { algorithms: ['HS256'] });
         const p = verified.payload as ResetTokenPayload;
         if (p.type !== 'reset') return null;
         return p;

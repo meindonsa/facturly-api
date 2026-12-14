@@ -1,3 +1,4 @@
+import { userEmailIs } from '../../shared/utils/email-match.js';
 import { eq, or, ilike, count, and, ne } from 'drizzle-orm';
 import { db, } from '../../config/db.js';
 import { authCache } from '../../shared/utils/auth-cache.js';
@@ -21,7 +22,7 @@ export class OrganizationService {
 
     // Créer une organisation et son OWNER (ADMIN). L'OWNER reçoit un lien pour choisir son mot de passe.
     static async createOrganization(req: CreateOrganizationRequest): Promise<OrganizationResponse & { owner: OwnerSummary }> {
-        const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, req.owner.email)).limit(1);
+        const existing = await db.select({ id: user.id }).from(user).where(userEmailIs(req.owner.email)).limit(1);
         if (existing.length > 0) {
             throw new Error('Cet email est déjà utilisé');
         }

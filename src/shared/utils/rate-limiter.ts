@@ -1,23 +1,25 @@
 // Store en mémoire simple (pour un déploiement single-instance)
 // Pour la production avec plusieurs instances, utiliser Redis
-interface RateLimitStore {
-    [key: string]: {
-        count: number;
-        resetTime: number;
-    };
+interface RateLimitEntry {
+    count: number;
+    resetTime: number;
 }
 
-const store: RateLimitStore = {};
+const store = new Map<string, RateLimitEntry>();
+
+// Au-delà, on purge les entrées expirées ; si ça ne suffit pas, on retire les plus anciennes.
+// Empêche de faire grossir la mémoire en inventant des clés (IP, emails…) à l'infini.
+const MAX_KEYS = 100_000;
+
+const purgeExpired = () => {
+    const now = Date.now();
+    for (const [key, entry] of store) {
+        if (entry.resetTime < now) store.delete(key);
+    }
+};
 
 // Nettoyer les anciennes entrées toutes les minutes
-setInterval(() => {
-    const now = Date.now();
-    for (const key in store) {
-        if (store[key].resetTime < now) {
-            delete store[key];
-        }
-    }
-}, 60000);
+setInterval(purgeExpired, 60000).unref();
 
 export interface RateLimitConfig {
     windowMs: number; // Fenêtre de temps en ms
@@ -35,47 +37,63 @@ export class RateLimiter {
         };
     }
 
+    get maxRequests(): number {
+        return this.config.maxRequests;
+    }
+
     isLimited(identifier: string): { isLimited: boolean; remaining: number; resetTime: number } {
         const key = this.config.keyGenerator!(identifier);
         const now = Date.now();
 
-        // Initialiser ou récupérer le compteur
-        if (!store[key]) {
-            store[key] = {
-                count: 0,
-                resetTime: now + this.config.windowMs,
-            };
+        let entry = store.get(key);
+        if (!entry || entry.resetTime < now) {
+            if (!entry && store.size >= MAX_KEYS) {
+                purgeExpired();
+                // Toujours plein : retirer les plus anciennes (ordre d'insertion de la Map)
+                for (const oldest of store.keys()) {
+                    if (store.size < MAX_KEYS) break;
+                    store.delete(oldest);
+                }
+            }
+            entry = { count: 0, resetTime: now + this.config.windowMs };
+            store.set(key, entry);
         }
 
-        const entry = store[key];
-
-        // Si la fenêtre est expirée, réinitialiser
-        if (entry.resetTime < now) {
-            entry.count = 0;
-            entry.resetTime = now + this.config.windowMs;
-        }
-
-        // Incrémenter le compteur
         entry.count++;
 
-        const remaining = Math.max(0, this.config.maxRequests - entry.count);
-        const isLimited = entry.count > this.config.maxRequests;
-
         return {
-            isLimited,
-            remaining,
+            isLimited: entry.count > this.config.maxRequests,
+            remaining: Math.max(0, this.config.maxRequests - entry.count),
             resetTime: entry.resetTime,
         };
     }
 }
 
+/** Erreur levée par un service quand une limite est atteinte (renvoyée en 429 par les routes) */
+export class RateLimitError extends Error {
+    readonly expose = true; // message destiné à l'utilisateur (voir publicErrorMessage)
+    readonly status = 429;
+    constructor(public retryAfterSeconds: number, message = `Trop de tentatives. Réessayez dans ${Math.ceil(retryAfterSeconds / 60)} min.`) {
+        super(message);
+        this.name = 'RateLimitError';
+    }
+}
+
+/** Compte une tentative et lève RateLimitError si la limite est dépassée */
+export const consume = (limiter: RateLimiter, identifier: string): void => {
+    const result = limiter.isLimited(identifier);
+    if (result.isLimited) {
+        throw new RateLimitError(Math.max(1, Math.ceil((result.resetTime - Date.now()) / 1000)));
+    }
+};
+
 // Instances prédéfinies avec différentes limites
+// Chaque limite a son propre compteur (préfixe de clé) : les requêtes ordinaires ne consomment pas la limite des connexions
 export const rateLimiters = {
-    // Auth : limite stricte (5 par minute)
-    // Chaque limite a son propre compteur (préfixe de clé) : les requêtes ordinaires ne consomment pas la limite des connexions
+    // Connexion, inscription, mot de passe oublié, MFA, changement de mot de passe : 10 par minute et par IP
     auth: new RateLimiter({
-        windowMs: 60000, // 1 minute
-        maxRequests: 5,
+        windowMs: 60000,
+        maxRequests: 10,
         keyGenerator: (id) => `auth:${id}`,
     }),
 
@@ -86,10 +104,24 @@ export const rateLimiters = {
         keyGenerator: (id) => `api:${id}`,
     }),
 
-    // Endpoints spécifiques : 100 par 15 minutes
-    specific: new RateLimiter({
+    // Connexions sur un même compte, quelle que soit l'IP : 10 par 15 minutes (brute force distribué)
+    loginPerEmail: new RateLimiter({
         windowMs: 15 * 60000,
-        maxRequests: 100,
-        keyGenerator: (id) => `specific:${id}`,
+        maxRequests: 10,
+        keyGenerator: (email) => `login-email:${email}`,
+    }),
+
+    // Emails « mot de passe oublié » vers une même adresse : 3 par heure
+    forgotPerEmail: new RateLimiter({
+        windowMs: 60 * 60000,
+        maxRequests: 3,
+        keyGenerator: (email) => `forgot-email:${email}`,
+    }),
+
+    // Renvois du code MFA par email pour une même vérification : 3 par 10 minutes (sa durée de vie)
+    mfaResend: new RateLimiter({
+        windowMs: 10 * 60000,
+        maxRequests: 3,
+        keyGenerator: (challengeId) => `mfa-resend:${challengeId}`,
     }),
 };

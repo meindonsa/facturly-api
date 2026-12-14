@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { authGuard, type AuthPayload } from '../../shared/middlewares/auth-guard.js';
 import { UserService, canManageUser } from './user.service.js';
 import { createAdminSchema, inviteCollaboratorSchema, listUsersQuerySchema } from './user.schema.js';
-import { sendSuccess, sendError } from '../../shared/utils/response.js';
+import { sendSuccess, sendError, sendCaughtError } from '../../shared/utils/response.js';
 
 const userRoutes = new Hono<{ Variables: { auth: any } }>();
 
@@ -24,8 +24,7 @@ userRoutes.post(
             const newUser = await UserService.createAdmin(payload);
             return sendSuccess(c, newUser, 201);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la création';
-            return sendError(c, 'CREATE_ADMIN_FAILED', message, 400);
+            return sendCaughtError(c, error, 'CREATE_ADMIN_FAILED', 'Erreur lors de la création', 400);
         }
     }
 );
@@ -64,8 +63,7 @@ userRoutes.get(
                 },
             }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
-            return sendError(c, 'LIST_USERS_FAILED', message, 400);
+            return sendCaughtError(c, error, 'LIST_USERS_FAILED', 'Erreur lors de la récupération', 400);
         }
     }
 );
@@ -87,8 +85,7 @@ userRoutes.post(
             const invited = await UserService.inviteCollaborator(auth.organizationId, payload);
             return sendSuccess(c, invited, 201);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de l\'invitation';
-            return sendError(c, 'INVITE_USER_FAILED', message, 400);
+            return sendCaughtError(c, error, 'INVITE_USER_FAILED', 'Erreur lors de l\'invitation', 400);
         }
     }
 );
@@ -115,8 +112,7 @@ const setActiveHandler = (isActive: boolean, errorCode: string) => async (c: any
         const updated = await UserService.setUserStatus(userId, isActive ? 'ACTIVE' : 'BLOCKED');
         return sendSuccess(c, updated, 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors de la mise à jour';
-        return sendError(c, errorCode, message, 400);
+        return sendCaughtError(c, error, errorCode, 'Erreur lors de la mise à jour', 400);
     }
 };
 
@@ -157,8 +153,7 @@ userRoutes.delete(
             await UserService.setUserStatus(userId, 'DELETED');
             return sendSuccess(c, { message: 'L\'utilisateur a été supprimé avec succès' }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la suppression';
-            return sendError(c, 'DELETE_USER_FAILED', message, 400);
+            return sendCaughtError(c, error, 'DELETE_USER_FAILED', 'Erreur lors de la suppression', 400);
         }
     }
 );

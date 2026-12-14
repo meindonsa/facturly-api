@@ -16,6 +16,8 @@ const envSchema = z.object({
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
     JWT_REFRESH_EXPIRES_IN: z.string().default('30d'),
     JWT_RESET_EXPIRES_IN: z.string().default('1h'),
+    // Chiffrement des secrets App Authenticator en base (à défaut : dérivé de JWT_ACCESS_SECRET). Ne plus la changer ensuite.
+    TOTP_ENCRYPTION_KEY: z.string().min(32, 'TOTP_ENCRYPTION_KEY doit faire au moins 32 caractères').optional(),
     MAIL_APP: z.string().default('techwatch'),
     ALLOWED_ORIGINS: z.string().optional(), // ✅ Ajouter (format : "https://domain1.com,https://domain2.com")
 

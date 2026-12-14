@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { authGuard, type AuthPayload } from '../../shared/middlewares/auth-guard.js';
-import { sendError, sendSuccess } from '../../shared/utils/response.js';
+import { sendError, sendSuccess, sendCaughtError } from '../../shared/utils/response.js';
 import { StatsService } from './stats.service.js';
 import { organizationStatsQuerySchema, revenueQuerySchema, statsQuerySchema } from './stats.schema.js';
 
@@ -15,8 +15,7 @@ statsRoutes.get('/', authGuard, zValidator('query', statsQuerySchema), async (c)
     try {
         return sendSuccess(c, await StatsService.overview(c.req.valid('query').tz), 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors du calcul des statistiques';
-        return sendError(c, 'STATS_FAILED', message, 400);
+        return sendCaughtError(c, error, 'STATS_FAILED', 'Erreur lors du calcul des statistiques', 400);
     }
 });
 
@@ -28,8 +27,7 @@ statsRoutes.get('/revenue', authGuard, zValidator('query', revenueQuerySchema), 
     try {
         return sendSuccess(c, await StatsService.revenue(c.req.valid('query')), 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors du calcul du chiffre d\'affaires';
-        return sendError(c, 'STATS_REVENUE_FAILED', message, 400);
+        return sendCaughtError(c, error, 'STATS_REVENUE_FAILED', 'Erreur lors du calcul du chiffre d\'affaires', 400);
     }
 });
 
@@ -42,8 +40,7 @@ statsRoutes.get('/organization', authGuard, zValidator('query', organizationStat
     try {
         return sendSuccess(c, await StatsService.organization(auth.organizationId, c.req.valid('query')), 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors du calcul des statistiques';
-        return sendError(c, 'ORGANIZATION_STATS_FAILED', message, 400);
+        return sendCaughtError(c, error, 'ORGANIZATION_STATS_FAILED', 'Erreur lors du calcul des statistiques', 400);
     }
 });
 

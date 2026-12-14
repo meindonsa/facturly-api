@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { user } from '../../db/schema/index.js';
+import { verifyPassword } from '../../shared/utils/password.js';
+import { encryptSecret } from '../../shared/utils/secret-box.js';
 import { createTotpSecret, totpQrCode, totpUri, verifyTotp } from '../../shared/utils/totp.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { MfaService } from '../auth/mfa.service.js';
@@ -37,13 +39,17 @@ export class MeMfaService {
     }
 
     // Prépare un nouveau secret ; il ne remplace l'ancien qu'après confirmation d'un code
-    static async startAuthenticatorSetup(userId: string) {
+    static async startAuthenticatorSetup(userId: string, password?: string) {
         const [u, settings] = await Promise.all([this.loadUser(userId), SettingsService.get()]);
         if (!settings.mfa.methods.AUTHENTICATOR) {
             throw new Error('L\'App Authenticator n\'est pas autorisée sur la plateforme');
         }
+        // Remplacer l'App Authenticator revient à la retirer : même contrôle par mot de passe
+        if (u.totpSecret && !(password && (await verifyPassword(password, u.passwordHash)))) {
+            throw new Error(password ? 'Mot de passe incorrect' : 'Saisissez votre mot de passe pour changer de téléphone');
+        }
         const secret = createTotpSecret();
-        await db.update(user).set({ totpPendingSecret: secret, updatedAt: new Date() }).where(eq(user.id, userId));
+        await db.update(user).set({ totpPendingSecret: encryptSecret(secret), updatedAt: new Date() }).where(eq(user.id, userId));
         const otpauthUrl = totpUri(u.email, secret);
         return { secret, otpauthUrl, qrCode: await totpQrCode(otpauthUrl) };
     }
@@ -66,8 +72,11 @@ export class MeMfaService {
     }
 
     // Retire l'App Authenticator : la méthode par défaut reprend la main
-    static async removeAuthenticator(userId: string) {
+    static async removeAuthenticator(userId: string, password: string) {
         const u = await this.loadUser(userId);
+        if (!(await verifyPassword(password, u.passwordHash))) {
+            throw new Error('Mot de passe incorrect');
+        }
         await db
             .update(user)
             .set({

@@ -37,10 +37,10 @@ export const listLogsQuerySchema = z.object({
     page: z.coerce.number().default(1).pipe(z.number().int().positive()),
     limit: z.coerce.number().default(10).pipe(z.number().int().positive().max(100)),
     level: z.enum(['INFO', 'WARNING', 'ERROR', 'CRITICAL']).optional(),
-    action: z.string().optional(),
+    action: z.string().max(100).optional(),
     organizationId: z.uuid().optional(),
     userId: z.uuid().optional(),
-    entityType: z.string().optional(),
+    entityType: z.string().max(100).optional(),
 });
 
 export type ListLogsQuery = z.infer<typeof listLogsQuerySchema>;

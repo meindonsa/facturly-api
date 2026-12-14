@@ -1,9 +1,12 @@
-import { eq } from 'drizzle-orm';
+import { userEmailIs } from '../../shared/utils/email-match.js';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { authCache } from '../../shared/utils/auth-cache.js';
 import { user, refreshToken, passwordResetToken, organization } from '../../db/schema/index.js';
 import { cache } from '../../shared/utils/cache.js';
-import { hashPassword, verifyPassword } from '../../shared/utils/password.js';
+import { hashPassword, verifyAgainstDummy, verifyPassword } from '../../shared/utils/password.js';
+import { hashToken, tokenMatches } from '../../shared/utils/token-hash.js';
+import { consume, rateLimiters } from '../../shared/utils/rate-limiter.js';
 import {
     generateAccessToken,
     generateRefreshToken,
@@ -23,6 +26,8 @@ import type {
 
 // Appareil à l'origine d'une connexion
 export type SessionClient = { userAgent?: string; ipAddress?: string };
+
+const REFRESH_GRACE_MS = 2 * 60_000;
 
 export class AuthService {
     // Refuse la connexion d'un compte non actif ou d'un membre d'une organisation supprimée
@@ -52,7 +57,7 @@ export class AuthService {
         const existing = await db
             .select({ id: user.id })
             .from(user)
-            .where(eq(user.email, email))
+            .where(userEmailIs(email))
             .limit(1);
 
         if (existing.length > 0) {
@@ -103,19 +108,20 @@ export class AuthService {
     static async login(req: LoginRequest, client: SessionClient = {}): Promise<AuthResponse | MfaRequiredResponse> {
         const { email, password } = req;
 
+        // Limite par compte, en plus de la limite par IP : bloque un brute force réparti sur plusieurs IP
+        consume(rateLimiters.loginPerEmail, email);
+
         const users = await db
             .select()
             .from(user)
-            .where(eq(user.email, email))
+            .where(userEmailIs(email))
             .limit(1);
-
-        if (users.length === 0) {
-            throw new Error('Email ou mot de passe incorrect');
-        }
 
         const foundUser = users[0];
 
-        if (foundUser.status === 'DELETED') {
+        // Compte inconnu ou supprimé : même calcul qu'un vrai compte, pour ne pas le révéler au temps de réponse
+        if (!foundUser || foundUser.status === 'DELETED') {
+            await verifyAgainstDummy(password);
             throw new Error('Email ou mot de passe incorrect');
         }
 
@@ -163,6 +169,11 @@ export class AuthService {
         };
     }
 
+    /**
+     * Rafraîchit la session : nouvel access token ET nouveau refresh token (rotation).
+     * Le refresh token précédent reste accepté 2 minutes (deux onglets qui rafraîchissent en même temps).
+     * Au-delà, sa réutilisation signifie qu'il a été copié : la session est fermée.
+     */
     static async refreshAccessToken(refreshTokenValue: string): Promise<AuthResponse> {
         const payload = await verifyRefreshToken(refreshTokenValue);
         if (!payload) {
@@ -175,11 +186,10 @@ export class AuthService {
             .where(eq(refreshToken.id, payload.refreshTokenId))
             .limit(1);
 
-        if (tokens.length === 0) {
+        const token = tokens[0];
+        if (!token || token.userId !== payload.userId) {
             throw new Error('Le refresh token n\'existe pas en base');
         }
-
-        const token = tokens[0];
 
         if (new Date() > token.expiresAt) {
             throw new Error('Le refresh token a expiré');
@@ -187,6 +197,18 @@ export class AuthService {
 
         if (token.revokedAt) {
             throw new Error('Le refresh token a été révoqué');
+        }
+
+        const isCurrent = await tokenMatches(refreshTokenValue, token.tokenHash);
+        if (!isCurrent) {
+            const isPrevious = await tokenMatches(refreshTokenValue, token.previousTokenHash);
+            const inGrace = !!token.rotatedAt && Date.now() - token.rotatedAt.getTime() < REFRESH_GRACE_MS;
+            if (!isPrevious || !inGrace) {
+                // Ancien token réutilisé : quelqu'un d'autre l'a peut-être. On ferme la session.
+                await db.update(refreshToken).set({ revokedAt: new Date() }).where(eq(refreshToken.id, token.id));
+                authCache.invalidateSession(token.id);
+                throw new Error('Session expirée. Reconnectez-vous.');
+            }
         }
 
         const users = await db
@@ -203,17 +225,32 @@ export class AuthService {
 
         await this.assertCanSignIn(foundUser);
 
+        // Nouveau refresh token pour la même session ; le token présenté devient « précédent »
+        const newRefreshToken = await generateRefreshToken({ userId: foundUser.id, refreshTokenId: token.id });
+        const rotated = await db
+            .update(refreshToken)
+            .set({
+                tokenHash: hashToken(newRefreshToken),
+                previousTokenHash: hashToken(refreshTokenValue),
+                rotatedAt: new Date(),
+            })
+            .where(and(eq(refreshToken.id, token.id), isNull(refreshToken.revokedAt)))
+            .returning({ id: refreshToken.id });
+        if (rotated.length === 0) {
+            throw new Error('Le refresh token a été révoqué');
+        }
+
         const newAccessToken = await generateAccessToken({
             userId: foundUser.id,
             email: foundUser.email,
             role: foundUser.role,
-            refreshTokenId: payload.refreshTokenId,
+            refreshTokenId: token.id,
             organizationId: foundUser.organizationId || undefined,
         });
 
         return {
             accessToken: newAccessToken,
-            refreshToken: refreshTokenValue,
+            refreshToken: newRefreshToken,
             user: {
                 id: foundUser.id,
                 email: foundUser.email,
@@ -236,12 +273,10 @@ export class AuthService {
             refreshTokenId: tokenId,
         });
 
-        const tokenHash = await hashPassword(refreshTokenValue);
-
         await db.insert(refreshToken).values({
             id: tokenId,
             userId,
-            tokenHash,
+            tokenHash: hashToken(refreshTokenValue),
             expiresAt,
             userAgent: client.userAgent?.slice(0, 500) ?? null,
             ipAddress: client.ipAddress?.slice(0, 45) ?? null,
@@ -294,7 +329,13 @@ export class AuthService {
 
     // Demande de réinitialisation — toujours 200 pour ne pas révéler l'existence de l'email (techwatch)
     static async forgotPassword(email: string): Promise<void> {
-        const users = await db.select().from(user).where(eq(user.email, email)).limit(1);
+        // 3 emails par heure au plus vers une même adresse. Au-delà, on ne dit rien (même réponse) :
+        // la route ne doit révéler ni l'existence du compte ni la limite
+        if (rateLimiters.forgotPerEmail.isLimited(email).isLimited) {
+            return;
+        }
+
+        const users = await db.select().from(user).where(userEmailIs(email)).limit(1);
 
         if (users.length === 0) {
             return;
@@ -321,12 +362,10 @@ export class AuthService {
             type: 'reset',
         });
 
-        const tokenHash = await hashPassword(resetToken);
-
         await db.insert(passwordResetToken).values({
             id: resetTokenId,
             userId: foundUser.id,
-            tokenHash,
+            tokenHash: hashToken(resetToken),
             expiresAt,
         });
 
@@ -369,7 +408,7 @@ export class AuthService {
         }
 
         // Vérifier que le hash correspond (argon2) — protection si DB leakée
-        const hashValid = await verifyPassword(token, stored.tokenHash);
+        const hashValid = await tokenMatches(token, stored.tokenHash);
         if (!hashValid) {
             throw new Error('Lien invalide ou expiré');
         }

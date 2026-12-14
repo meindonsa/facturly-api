@@ -36,14 +36,17 @@ Authorization: Bearer {{access_token}}
   "status": "SUSPENDED"
 }
 
-### LOGO
-PATCH {{base_path}}{{port}}/organizations/6b9450e7-b55e-4ed7-b740-70fd5ed3b121/logo
-Content-Type: application/json
+### LOGO (multipart, champ « file » : PNG, JPG ou WebP, 1 Mo max)
+POST {{base_path}}{{port}}/organizations/6b9450e7-b55e-4ed7-b740-70fd5ed3b121/logo
 Authorization: Bearer {{access_token}}
+Content-Type: multipart/form-data; boundary=boundary
 
-{
-  "logoUrl": "https://facturly-webapp.vercel.app/logo.png"
-}
+--boundary
+Content-Disposition: form-data; name="file"; filename="logo.png"
+Content-Type: image/png
+
+< ./logo.png
+--boundary--
 
 ### RETRIEVE ALL
 GET {{base_path}}{{port}}/organizations?search=space&page=1&limit=20

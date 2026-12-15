@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { authGuard, type AuthPayload } from '../../shared/middlewares/auth-guard.js';
-import { sendError, sendSuccess } from '../../shared/utils/response.js';
+import { sendError, sendSuccess, sendCaughtError } from '../../shared/utils/response.js';
 import { updateSettingsSchema } from './settings.schema.js';
 import { SettingsService } from './settings.service.js';
 
@@ -12,8 +12,7 @@ settingsRoutes.get('/public', async (c) => {
     try {
         return sendSuccess(c, await SettingsService.getPublic(), 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors de la lecture des paramètres';
-        return sendError(c, 'GET_PUBLIC_SETTINGS_FAILED', message, 400);
+        return sendCaughtError(c, error, 'GET_PUBLIC_SETTINGS_FAILED', 'Erreur lors de la lecture des paramètres', 400);
     }
 });
 
@@ -25,8 +24,7 @@ settingsRoutes.get('/', authGuard, async (c) => {
     try {
         return sendSuccess(c, await SettingsService.get(), 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors de la lecture des paramètres';
-        return sendError(c, 'GET_SETTINGS_FAILED', message, 400);
+        return sendCaughtError(c, error, 'GET_SETTINGS_FAILED', 'Erreur lors de la lecture des paramètres', 400);
     }
 });
 
@@ -39,8 +37,7 @@ settingsRoutes.patch('/', authGuard, zValidator('json', updateSettingsSchema), a
     try {
         return sendSuccess(c, await SettingsService.update(c.req.valid('json'), auth.userId), 200);
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erreur lors de la mise à jour des paramètres';
-        return sendError(c, 'UPDATE_SETTINGS_FAILED', message, 400);
+        return sendCaughtError(c, error, 'UPDATE_SETTINGS_FAILED', 'Erreur lors de la mise à jour des paramètres', 400);
     }
 });
 

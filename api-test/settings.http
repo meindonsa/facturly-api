@@ -41,8 +41,14 @@ Content-Type: application/json
 }
 
 ### CONFIGURER L'APP AUTHENTICATOR (QR CODE)
+# Le mot de passe n'est exigé que pour remplacer une App Authenticator déjà configurée
 POST {{base_path}}{{port}}/me/mfa/totp/setup
 Authorization: Bearer {{access_token}}
+Content-Type: application/json
+
+{
+  "password": "MonMotDePasse"
+}
 
 ### CONFIRMER L'APP AUTHENTICATOR
 POST {{base_path}}{{port}}/me/mfa/totp/confirm
@@ -53,6 +59,11 @@ Content-Type: application/json
   "code": "123456"
 }
 
-### RETIRER L'APP AUTHENTICATOR
-DELETE {{base_path}}{{port}}/me/mfa/totp
+### RETIRER L'APP AUTHENTICATOR (mot de passe exigé)
+POST {{base_path}}{{port}}/me/mfa/totp/remove
 Authorization: Bearer {{access_token}}
+Content-Type: application/json
+
+{
+  "password": "MonMotDePasse"
+}

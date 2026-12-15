@@ -13,7 +13,10 @@ import settingsRoutes from "./features/settings/settings.routes.js";
 import statsRoutes from "./features/stats/stats.routes.js";
 import {maintenanceMiddleware} from "./shared/middlewares/maintenance-middleware.js";
 import {loggingMiddleware} from "./shared/middlewares/logging-middleware.js";
-import {errorHandler} from "./shared/middlewares/error-handler.js";
+import {errorHandler, handleUnexpectedError} from "./shared/middlewares/error-handler.js";
+import {requestSizeLimit} from "./shared/middlewares/request-size-limit.js";
+import {secureHeaders} from 'hono/secure-headers';
+import {encryptLegacyTotpSecrets} from "./shared/services/encrypt-totp-secrets.service.js";
 import {rateLimitMiddleware} from "./shared/middlewares/rate-limit-middleware.js";
 import {cachingMiddleware} from "./shared/middlewares/caching-middleware.js";
 import cacheRoutes from "./features/cache/cache.routes.js";
@@ -24,9 +27,14 @@ import {startCron, stopCron} from "./shared/services/cron.service.js";
 const app = new Hono()
 
 // Middlewares globaux
+app.onError(handleUnexpectedError);
 app.use('*', corsMiddleware);
 app.use('*', errorHandler)
+// En-têtes de sécurité (nosniff, HSTS, pas d'affichage dans une iframe…). Pas de politique d'origine
+// des ressources : les logos sont servis par R2, pas par l'API.
+app.use('*', secureHeaders({ crossOriginResourcePolicy: false, crossOriginOpenerPolicy: false }));
 app.use('*', rateLimitMiddleware);
+app.use('*', requestSizeLimit);
 app.use('*', maintenanceMiddleware);
 app.use('*', cachingMiddleware);
 app.use('*', loggingMiddleware);
@@ -52,6 +60,7 @@ app.route('/stats', statsRoutes);
 
 await runMigrations();
 await ensureInitialAdmin();
+await encryptLegacyTotpSecrets();
 startCron();
 
 serve({

@@ -1,3 +1,4 @@
+import { getClientIp } from './client-ip.js';
 import { LogService } from '../../features/logs/log.service.js';
 
 type LogLevel = 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
@@ -63,7 +64,7 @@ export class Logger {
 // Helper pour créer un logger depuis un contexte Hono
 export function createLogger(c: any): Logger {
     const auth = c.get('auth');
-    const ipAddress = c.req.header('x-forwarded-for') || c.req.header('cf-connecting-ip') || 'unknown';
+    const ipAddress = getClientIp(c);
 
     return new Logger({
         userId: auth?.userId,

@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { authGuard, isOrgMember } from '../../shared/middlewares/auth-guard.js';
 import { InvoiceService } from './invoice.service.js';
 import {createInvoiceSchema, listInvoicesQuerySchema, updateInvoiceSchema} from './invoice.schema.js';
-import { sendSuccess, sendError } from '../../shared/utils/response.js';
+import { sendSuccess, sendError, sendCaughtError } from '../../shared/utils/response.js';
 import {db} from "../../config/db.js";
 import {invoice} from "../../db/schema/index.js";
 import {and, eq, ne} from "drizzle-orm";
@@ -28,8 +28,7 @@ invoiceRoutes.post(
             const inv = await InvoiceService.createInvoice(payload);
             return sendSuccess(c, inv, 201);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la création';
-            return sendError(c, 'CREATE_INVOICE_FAILED', message, 400);
+            return sendCaughtError(c, error, 'CREATE_INVOICE_FAILED', 'Erreur lors de la création', 400);
         }
     }
 );
@@ -64,8 +63,7 @@ invoiceRoutes.patch(
             const updated = await InvoiceService.updateInvoice(invoiceId, payload);
             return sendSuccess(c, updated, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la mise à jour';
-            return sendError(c, 'UPDATE_INVOICE_FAILED', message, 400);
+            return sendCaughtError(c, error, 'UPDATE_INVOICE_FAILED', 'Erreur lors de la mise à jour', 400);
         }
     }
 );
@@ -101,8 +99,7 @@ invoiceRoutes.patch(
             const updated = await InvoiceService.markAsPaid(invoiceId);
             return sendSuccess(c, updated, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors du paiement';
-            return sendError(c, 'MARK_PAID_FAILED', message, 400);
+            return sendCaughtError(c, error, 'MARK_PAID_FAILED', 'Erreur lors du paiement', 400);
         }
     }
 );
@@ -137,8 +134,7 @@ invoiceRoutes.patch(
             const updated = await InvoiceService.cancel(invoiceId);
             return sendSuccess(c, updated, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de l\'annulation';
-            return sendError(c, 'CANCEL_FAILED', message, 400);
+            return sendCaughtError(c, error, 'CANCEL_FAILED', 'Erreur lors de l\'annulation', 400);
         }
     }
 );
@@ -180,8 +176,7 @@ invoiceRoutes.get(
                 },
             }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
-            return sendError(c, 'LIST_INVOICES_FAILED', message, 400);
+            return sendCaughtError(c, error, 'LIST_INVOICES_FAILED', 'Erreur lors de la récupération', 400);
         }
     }
 );
@@ -212,8 +207,7 @@ invoiceRoutes.get(
 
             return sendSuccess(c, inv, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
-            return sendError(c, 'GET_INVOICE_FAILED', message, 400);
+            return sendCaughtError(c, error, 'GET_INVOICE_FAILED', 'Erreur lors de la récupération', 400);
         }
     }
 );
@@ -249,8 +243,7 @@ invoiceRoutes.delete(
             await InvoiceService.deleteInvoice(invoiceId);
             return sendSuccess(c, { message: 'La facture a été supprimée avec succès' }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la suppression';
-            return sendError(c, 'DELETE_INVOICE_FAILED', message, 400);
+            return sendCaughtError(c, error, 'DELETE_INVOICE_FAILED', 'Erreur lors de la suppression', 400);
         }
     }
 );

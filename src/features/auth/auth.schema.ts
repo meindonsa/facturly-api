@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { emailField, passwordField, currentPasswordField } from '../../shared/utils/validation.js';
 
 // Inscription libre : crée l'organisation et son OWNER.
 // Pour rejoindre une organisation existante, c'est l'OWNER qui invite (POST /users/invite).
 export const registerUserSchema = z.object({
-    email: z.email('Email invalide'),
-    password: z.string().min(8, 'Le mot de passe doit faire au moins 8 caractères'),
-    firstName: z.string().min(1, 'Le prénom est requis'),
-    lastName: z.string().min(1, 'Le nom est requis'),
+    email: emailField(),
+    password: passwordField(),
+    firstName: z.string().trim().min(1, 'Le prénom est requis').max(100),
+    lastName: z.string().trim().min(1, 'Le nom est requis').max(100),
     organization: z.object({
         name: z.string().min(1, 'Le nom de l\'organisation est requis').max(255),
-        email: z.email('Email d\'organisation invalide').optional(),
+        email: emailField('Email d\'organisation invalide').optional(),
         phone: z.string().max(50).optional(),
         address: z.string().max(500).optional(),
     }),
@@ -29,14 +30,14 @@ export const registerResponseSchema = z.object({
 export type RegisterResponse = z.infer<typeof registerResponseSchema>;
 
 export const loginSchema = z.object({
-    email: z.email('Email invalide'),
-    password: z.string().min(1, 'Le mot de passe est requis'),
+    email: emailField(),
+    password: currentPasswordField(),
 });
 
 export type LoginRequest = z.infer<typeof loginSchema>;
 
 export const refreshTokenSchema = z.object({
-    refreshToken: z.string().min(1, 'Le refresh token est requis'),
+    refreshToken: z.string().min(1, 'Le refresh token est requis').max(2000),
 });
 
 export type RefreshTokenRequest = z.infer<typeof refreshTokenSchema>;
@@ -57,14 +58,14 @@ export const authResponseSchema = z.object({
 export type AuthResponse = z.infer<typeof authResponseSchema>;
 
 export const forgotPasswordSchema = z.object({
-    email: z.email('Email invalide'),
+    email: emailField(),
 });
 
 export type ForgotPasswordRequest = z.infer<typeof forgotPasswordSchema>;
 
 export const resetPasswordSchema = z.object({
-    token: z.string().min(1, 'Token requis'),
-    password: z.string().min(8, 'Le mot de passe doit faire au moins 8 caractères'),
+    token: z.string().min(1, 'Token requis').max(2000),
+    password: passwordField(),
 });
 
 export type ResetPasswordRequest = z.infer<typeof resetPasswordSchema>;

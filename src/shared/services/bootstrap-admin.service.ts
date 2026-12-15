@@ -1,3 +1,4 @@
+import { userEmailIs } from '../utils/email-match.js';
 import { eq } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { env } from '../../config/env.js';
@@ -21,7 +22,7 @@ export const ensureInitialAdmin = async (): Promise<void> => {
         return;
     }
 
-    const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, env.INITIAL_ADMIN_EMAIL)).limit(1);
+    const existing = await db.select({ id: user.id }).from(user).where(userEmailIs(env.INITIAL_ADMIN_EMAIL)).limit(1);
     if (existing.length > 0) {
         console.warn(`⚠️ ${env.INITIAL_ADMIN_EMAIL} existe déjà avec un autre rôle : premier admin non créé`);
         return;
@@ -30,7 +31,7 @@ export const ensureInitialAdmin = async (): Promise<void> => {
     const [admin] = await db
         .insert(user)
         .values({
-            email: env.INITIAL_ADMIN_EMAIL,
+            email: env.INITIAL_ADMIN_EMAIL.toLowerCase(),
             passwordHash: await unusablePasswordHash(),
             firstName: env.INITIAL_ADMIN_FIRST_NAME,
             lastName: env.INITIAL_ADMIN_LAST_NAME,

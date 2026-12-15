@@ -4,6 +4,14 @@ import { invoice, invoiceItem, organization } from '../../db/schema/index.js';
 import { cache } from '../../shared/utils/cache.js';
 import type {CreateInvoiceRequest, InvoiceResponse, UpdateInvoiceRequest} from './invoice.schema.js';
 
+// Les montants sont des entiers 32 bits en base (FCFA)
+export const MAX_INVOICE_AMOUNT = 2_000_000_000;
+const assertAmountInRange = (amount: number) => {
+    if (amount > MAX_INVOICE_AMOUNT) {
+        throw new Error('Le montant total de la facture est trop élevé');
+    }
+};
+
 export class InvoiceService {
     // Générer le numéro de facture au format FAC-YYYYMMDD-XXXX
     private static generateInvoiceNumber(): string {
@@ -39,6 +47,7 @@ export class InvoiceService {
         const totalProduct = items.reduce((sum, item) => sum + item.quantity, 0); // Nombre total d'items
         const totalProductAmount = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0); // Montant total des produits
         const totalAmount = totalProductAmount + deliveryAmount;
+        assertAmountInRange(totalAmount);
 
         // Générer le numéro de facture
         const invoiceNumber = this.generateInvoiceNumber();
@@ -115,70 +124,82 @@ export class InvoiceService {
             throw new Error('Seules les factures en DRAFT peuvent être modifiées');
         }
 
-        // Supprimer les items demandés
-        if (deleteItemIds.length > 0) {
-            await db
-                .delete(invoiceItem)
-                .where(inArray(invoiceItem.id, deleteItemIds));
+        // Les articles modifiés ou retirés doivent appartenir à CETTE facture :
+        // sans ce contrôle, un identifiant d'article d'une autre organisation serait accepté
+        const ownItems = await db
+            .select({ id: invoiceItem.id })
+            .from(invoiceItem)
+            .where(eq(invoiceItem.invoiceId, invoiceId));
+        const ownIds = new Set(ownItems.map((i) => i.id));
+        const foreign = [...deleteItemIds, ...items.flatMap((i) => (i.id ? [i.id] : []))].filter((id) => !ownIds.has(id));
+        if (foreign.length > 0) {
+            throw new Error('Un article ne fait pas partie de cette facture');
         }
+        for (const item of items) assertAmountInRange(item.quantity * item.unitPrice);
 
-        // Traiter les items (ajouter/mettre à jour)
-        for (const item of items) {
-            if (item.id) {
-                // Mettre à jour un item existant
-                await db
-                    .update(invoiceItem)
-                    .set({
-                        description: item.description,
-                        quantity: item.quantity,
-                        unitPrice: item.unitPrice,
-                        totalPrice: item.quantity * item.unitPrice,
-                    })
-                    .where(eq(invoiceItem.id, item.id));
-            } else {
-                // Créer un nouvel item
-                await db.insert(invoiceItem).values({
-                    invoiceId,
+        // Tout ou rien : un montant trop élevé annule aussi les changements d'articles
+        const { updated, updatedItems } = await db.transaction(async (tx) => {
+            // Retirer les articles demandés (seulement ceux de cette facture)
+            if (deleteItemIds.length > 0) {
+                await tx
+                    .delete(invoiceItem)
+                    .where(and(eq(invoiceItem.invoiceId, invoiceId), inArray(invoiceItem.id, deleteItemIds)));
+            }
+
+            // Ajouter ou mettre à jour les articles
+            for (const item of items) {
+                const values = {
                     description: item.description,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     totalPrice: item.quantity * item.unitPrice,
-                });
+                };
+                if (item.id) {
+                    await tx
+                        .update(invoiceItem)
+                        .set(values)
+                        .where(and(eq(invoiceItem.id, item.id), eq(invoiceItem.invoiceId, invoiceId)));
+                } else {
+                    await tx.insert(invoiceItem).values({ invoiceId, ...values });
+                }
             }
-        }
 
-        // Récupérer tous les items mis à jour
-        const updatedItems = await db
-            .select()
-            .from(invoiceItem)
-            .where(eq(invoiceItem.invoiceId, invoiceId));
+            // Récupérer tous les items mis à jour
+            const updatedItems = await tx
+                .select()
+                .from(invoiceItem)
+                .where(eq(invoiceItem.invoiceId, invoiceId));
 
-        // Recalculer les montants
-        const totalProduct = updatedItems.reduce((sum, item) => sum + item.quantity, 0);
-        const totalProductAmount = updatedItems.reduce((sum, item) => sum + item.totalPrice, 0);
-        const newDeliveryAmount = deliveryAmount !== undefined ? deliveryAmount : inv.deliveryAmount;
-        const totalAmount = totalProductAmount + newDeliveryAmount;
+            // Recalculer les montants
+            const totalProduct = updatedItems.reduce((sum, item) => sum + item.quantity, 0);
+            const totalProductAmount = updatedItems.reduce((sum, item) => sum + item.totalPrice, 0);
+            const newDeliveryAmount = deliveryAmount !== undefined ? deliveryAmount : inv.deliveryAmount;
+            const totalAmount = totalProductAmount + newDeliveryAmount;
+            assertAmountInRange(totalAmount);
 
-        // Mettre à jour les infos de la facture
-        const updates: Record<string, any> = {
-            totalProduct,
-            totalProductAmount,
-            deliveryAmount: newDeliveryAmount,
-            totalAmount,
-            updatedAt: new Date(),
-        };
+            // Mettre à jour les infos de la facture
+            const updates: Record<string, any> = {
+                totalProduct,
+                totalProductAmount,
+                deliveryAmount: newDeliveryAmount,
+                totalAmount,
+                updatedAt: new Date(),
+            };
 
-        // Ajouter les champs optionnels s'ils sont fournis
-        if (clientName !== undefined) updates.clientName = clientName;
-        if (clientPhone !== undefined) updates.clientPhone = clientPhone || null;
-        if (clientEmail !== undefined) updates.clientEmail = clientEmail || null;
-        if (clientAddress !== undefined) updates.clientAddress = clientAddress || null;
+            // Ajouter les champs optionnels s'ils sont fournis
+            if (clientName !== undefined) updates.clientName = clientName;
+            if (clientPhone !== undefined) updates.clientPhone = clientPhone || null;
+            if (clientEmail !== undefined) updates.clientEmail = clientEmail || null;
+            if (clientAddress !== undefined) updates.clientAddress = clientAddress || null;
 
-        const updated = await db
-            .update(invoice)
-            .set(updates)
-            .where(eq(invoice.id, invoiceId))
-            .returning();
+            const updated = await tx
+                .update(invoice)
+                .set(updates)
+                .where(eq(invoice.id, invoiceId))
+                .returning();
+
+            return { updated, updatedItems };
+        });
 
         cache.invalidate('/invoices');
         return this.mapToResponse(updated[0], updatedItems);

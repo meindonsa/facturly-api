@@ -1,3 +1,4 @@
+import { userEmailIs } from '../../shared/utils/email-match.js';
 import { eq, and, ilike, or, count, isNull, ne } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import { authCache } from '../../shared/utils/auth-cache.js';
@@ -33,7 +34,7 @@ export class UserService {
         const existing = await db
             .select()
             .from(user)
-            .where(eq(user.email, email))
+            .where(userEmailIs(email))
             .limit(1);
 
         if (existing.length > 0) {
@@ -165,7 +166,7 @@ export class UserService {
             throw new Error('L\'organisation n\'existe pas');
         }
 
-        const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+        const existing = await db.select({ id: user.id }).from(user).where(userEmailIs(email)).limit(1);
         if (existing.length > 0) {
             throw new Error('Cet email est déjà utilisé');
         }

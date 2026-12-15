@@ -1,37 +1,24 @@
 import { Context, type Next } from 'hono';
 import { rateLimiters } from '../utils/rate-limiter.js';
 import { sendError } from '../utils/response.js';
+import { getClientIp } from '../utils/client-ip.js';
+
+// Routes qui vérifient un mot de passe ou un code : limite stricte.
+// /auth/refresh et /auth/logout restent sur la limite générale (appelés souvent, sans secret à deviner).
+const STRICT_PATHS = ['/me/password', '/me/mfa/totp/remove'];
 
 function getLimiterForRoute(path: string) {
-    // Routes de connexion uniquement (pas /me/mfa/authenticator ni un autre chemin qui contiendrait « /auth »)
-    if (path === '/auth' || path.startsWith('/auth/')) return rateLimiters.auth;
+    if (path === '/auth/refresh' || path === '/auth/logout') return rateLimiters.api;
+    if (path === '/auth' || path.startsWith('/auth/') || STRICT_PATHS.includes(path)) return rateLimiters.auth;
     return rateLimiters.api;
-}
-
-// Générer une clé unique par utilisateur ou IP
-function getIdentifier(c: Context): string {
-    const auth = c.get('auth') as any;
-
-    // Si l'utilisateur est authentifié, limiter par user ID
-    if (auth?.userId) {
-        return `user:${auth.userId}`;
-    }
-
-    // Sinon, limiter par IP
-    const ip = c.req.header('x-forwarded-for') ||
-        c.req.header('cf-connecting-ip') ||
-        'unknown';
-    return `ip:${ip}`;
 }
 
 export const rateLimitMiddleware = async (c: Context, next: Next) => {
     const limiter = getLimiterForRoute(c.req.path);
-    const identifier = getIdentifier(c);
+    // Ce middleware passe avant l'authentification : on limite par adresse IP (voir client-ip.ts)
+    const result = limiter.isLimited(`ip:${getClientIp(c)}`);
 
-    const result = limiter.isLimited(identifier);
-
-    // Ajouter les headers
-    c.header('X-RateLimit-Limit', limiter['config'].maxRequests.toString());
+    c.header('X-RateLimit-Limit', limiter.maxRequests.toString());
     c.header('X-RateLimit-Remaining', result.remaining.toString());
     c.header('X-RateLimit-Reset', Math.ceil(result.resetTime / 1000).toString());
 

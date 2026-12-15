@@ -1,5 +1,6 @@
 import { db } from '../../config/db.js';
 import { passwordResetToken } from '../../db/schema/index.js';
+import { hashToken } from '../utils/token-hash.js';
 import { hashPassword } from '../utils/password.js';
 import { generateResetToken } from '../utils/jwt.js';
 
@@ -25,7 +26,7 @@ export const createPasswordSetupLink = async (
     await db.insert(passwordResetToken).values({
         id: tokenId,
         userId: target.id,
-        tokenHash: await hashPassword(token),
+        tokenHash: hashToken(token),
         expiresAt,
     });
 

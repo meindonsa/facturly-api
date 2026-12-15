@@ -31,10 +31,15 @@ export const storage = {
         return `${publicBase}/${key}`;
     },
 
-    /** Supprime un fichier à partir de son adresse publique ; ignore les adresses hors du compartiment */
-    async removeByUrl(url: string | null | undefined): Promise<void> {
+    /**
+     * Supprime un fichier à partir de son adresse publique, seulement s'il est sous `prefix`
+     * (le dossier de l'organisation, ex. logos/<id>/). Ignore toute autre adresse : un logo ne doit
+     * jamais pouvoir faire supprimer le fichier d'une autre organisation.
+     */
+    async removeByUrl(url: string | null | undefined, prefix: string): Promise<void> {
         if (!client || !url || !publicBase || !url.startsWith(`${publicBase}/`)) return;
         const key = decodeURIComponent(url.slice(publicBase.length + 1));
+        if (!key.startsWith(prefix) || key.split('/').some((part) => part === '' || part === '.' || part === '..')) return;
         const res = await client.fetch(objectUrl(key), { method: 'DELETE' });
         if (!res.ok && res.status !== 404) console.error(`Suppression du fichier ${key} impossible (${res.status})`);
     },

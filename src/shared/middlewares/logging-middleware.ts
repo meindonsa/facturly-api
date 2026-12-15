@@ -1,6 +1,7 @@
 import { Context, type Next } from 'hono';
 import { Logger } from '../utils/logger.js';
 import {invalidateCache} from "../utils/cache-invalidator.js";
+import { getClientIp } from '../utils/client-ip.js';
 
 // Mapper les actions — uniquement auth/* et user/*
 function getActionFromRequest(c: Context): { action: string; entityType?: string } {
@@ -36,24 +37,32 @@ const isAuthOrUserRoute = (path: string): boolean => path.includes('/auth') || p
 
 // Middleware de logging — uniquement erreurs (tous) + succès sur auth/* et user/*
 export const loggingMiddleware = async (c: Context, next: Next) => {
-    const auth = c.get('auth') as any;
     const { action, entityType } = getActionFromRequest(c);
     const path = c.req.path;
-    const logger = new Logger({
-        userId: auth?.userId,
-        organizationId: auth?.organizationId,
-        ipAddress: c.req.header('x-forwarded-for') || c.req.header('cf-connecting-ip') || 'unknown',
-    });
-
     const startTime = Date.now();
 
     await next();
+
+    // Lu après la route : l'utilisateur connecté n'est connu qu'une fois authGuard passé
+    const auth = c.get('auth') as any;
+    const logger = new Logger({
+        userId: auth?.userId,
+        organizationId: auth?.organizationId,
+        ipAddress: getClientIp(c),
+    });
 
     const duration = Date.now() - startTime;
     const status = c.res.status;
 
     if (status >= 400) {
-        // Erreur — toujours loggé quel que soit le path
+        // Erreur journalisée en base seulement si elle vient d'un utilisateur connecté, ou d'une route de
+        // connexion (échecs de connexion). Une requête anonyme ailleurs (adresse inexistante, token absent…)
+        // n'écrit rien : sinon n'importe qui pourrait remplir la base. Idem pour les refus de la limite
+        // de requêtes et des requêtes trop volumineuses.
+        const isAuthRoute = path === '/auth' || path.startsWith('/auth/');
+        if (status === 429 || status === 413 || (!c.get('auth') && !isAuthRoute)) {
+            return;
+        }
         try {
             const responseText = await c.res.clone().text();
             const responseData = JSON.parse(responseText);

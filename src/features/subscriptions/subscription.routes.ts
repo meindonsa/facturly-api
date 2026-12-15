@@ -6,7 +6,7 @@ import {
     createSubscriptionSchema,
     listSubscriptionsQuerySchema,
 } from './subscription.schema.js';
-import { sendSuccess, sendError } from '../../shared/utils/response.js';
+import { sendSuccess, sendError, sendCaughtError } from '../../shared/utils/response.js';
 
 const subscriptionRoutes = new Hono<{ Variables: { auth: any } }>();
 
@@ -28,8 +28,7 @@ subscriptionRoutes.post(
             const sub = await SubscriptionService.createSubscription(payload);
             return sendSuccess(c, sub, 201);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la création';
-            return sendError(c, 'CREATE_SUBSCRIPTION_FAILED', message, 400);
+            return sendCaughtError(c, error, 'CREATE_SUBSCRIPTION_FAILED', 'Erreur lors de la création', 400);
         }
     }
 );
@@ -60,8 +59,7 @@ subscriptionRoutes.get(
 
             return sendSuccess(c, sub, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
-            return sendError(c, 'GET_SUBSCRIPTION_FAILED', message, 400);
+            return sendCaughtError(c, error, 'GET_SUBSCRIPTION_FAILED', 'Erreur lors de la récupération', 400);
         }
     }
 );
@@ -100,8 +98,7 @@ subscriptionRoutes.get(
                 },
             }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la récupération';
-            return sendError(c, 'LIST_SUBSCRIPTIONS_FAILED', message, 400);
+            return sendCaughtError(c, error, 'LIST_SUBSCRIPTIONS_FAILED', 'Erreur lors de la récupération', 400);
         }
     }
 );

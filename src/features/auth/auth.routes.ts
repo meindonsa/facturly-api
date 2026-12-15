@@ -11,7 +11,8 @@ import {
     resendMfaSchema,
 } from './auth.schema.js';
 import { MfaService } from './mfa.service.js';
-import { sendSuccess, sendError } from '../../shared/utils/response.js';
+import { getClientIp } from '../../shared/utils/client-ip.js';
+import { sendSuccess, sendError, sendCaughtError } from '../../shared/utils/response.js';
 import {authGuard, type AuthPayload} from "../../shared/middlewares/auth-guard.js";
 
 const authRoutes = new Hono<{Variables: {auth: AuthPayload}}>();
@@ -26,8 +27,7 @@ authRoutes.post(
             const response = await AuthService.registerUser(payload);
             return sendSuccess(c, response, 201);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de l\'inscription de l\'utilisateur';
-            return sendError(c, 'REGISTER_USER_FAILED', message, 406);
+            return sendCaughtError(c, error, 'REGISTER_USER_FAILED', 'Erreur lors de l\'inscription de l\'utilisateur', 406);
         }
     }
 );
@@ -39,15 +39,13 @@ authRoutes.post(
     async (c) => {
         try {
             const payload = c.req.valid('json');
-            const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
             const response = await AuthService.login(payload, {
                 userAgent: c.req.header('user-agent'),
-                ipAddress: forwarded || c.req.header('cf-connecting-ip'),
+                ipAddress: getClientIp(c),
             });
             return sendSuccess(c, response, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la connexion';
-            return sendError(c, 'LOGIN_FAILED', message, 406);
+            return sendCaughtError(c, error, 'LOGIN_FAILED', 'Erreur lors de la connexion', 406);
         }
     }
 );
@@ -61,8 +59,7 @@ authRoutes.post(
             const { challengeId, code } = c.req.valid('json');
             return sendSuccess(c, await AuthService.verifyMfa(challengeId, code), 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la vérification';
-            return sendError(c, 'MFA_VERIFY_FAILED', message, 406);
+            return sendCaughtError(c, error, 'MFA_VERIFY_FAILED', 'Erreur lors de la vérification', 406);
         }
     }
 );
@@ -76,8 +73,7 @@ authRoutes.post(
             const { challengeId } = c.req.valid('json');
             return sendSuccess(c, await MfaService.resend(challengeId), 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors du renvoi du code';
-            return sendError(c, 'MFA_RESEND_FAILED', message, 406);
+            return sendCaughtError(c, error, 'MFA_RESEND_FAILED', 'Erreur lors du renvoi du code', 406);
         }
     }
 );
@@ -92,8 +88,7 @@ authRoutes.post(
             const response = await AuthService.refreshAccessToken(payload.refreshToken);
             return sendSuccess(c, response, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors du rafraîchissement';
-            return sendError(c, 'REFRESH_FAILED', message, 406);
+            return sendCaughtError(c, error, 'REFRESH_FAILED', 'Erreur lors du rafraîchissement', 406);
         }
     }
 );
@@ -107,8 +102,7 @@ authRoutes.post(
             await AuthService.logoutByRefreshTokenId(auth.refreshTokenId);
             return sendSuccess(c, { message: 'Vous avez été déconnecté avec succès' }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la déconnexion';
-            return sendError(c, 'LOGOUT_FAILED', message, 406);
+            return sendCaughtError(c, error, 'LOGOUT_FAILED', 'Erreur lors de la déconnexion', 406);
         }
     }
 );
@@ -123,8 +117,7 @@ authRoutes.post(
             await AuthService.forgotPassword(email);
             return sendSuccess(c, { message: 'Si un compte existe, un lien a été envoyé' }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la demande';
-            return sendError(c, 'FORGOT_PASSWORD_FAILED', message, 406);
+            return sendCaughtError(c, error, 'FORGOT_PASSWORD_FAILED', 'Erreur lors de la demande', 406);
         }
     }
 );
@@ -139,8 +132,7 @@ authRoutes.post(
             await AuthService.resetPassword(token, password);
             return sendSuccess(c, { message: 'Mot de passe mis à jour avec succès' }, 200);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erreur lors de la réinitialisation';
-            return sendError(c, 'RESET_PASSWORD_FAILED', message, 406);
+            return sendCaughtError(c, error, 'RESET_PASSWORD_FAILED', 'Erreur lors de la réinitialisation', 406);
         }
     }
 );
